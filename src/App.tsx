@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { JsonFileSelect } from '@/components/json-file-select'
+import { MobileNav } from '@/components/mobile-nav'
 import { JsonSearchBar } from '@/components/json-search-bar'
 import { JsonNode } from '@/components/json-tree'
+import { useMediaQuery } from '@/lib/use-media-query'
 import { useViewer } from '@/store'
 
 function isFileDrag(event: React.DragEvent) {
@@ -19,6 +21,7 @@ export default function App() {
   const expandAll = useViewer((state) => state.expandAll)
   const collapseAll = useViewer((state) => state.collapseAll)
   const [dragDepth, setDragDepth] = useState(0)
+  const mobile = useMediaQuery('(max-width: 767px)')
   const treesDisabled = status !== 'ready' || document == null
   const draggingFile = dragDepth > 0
 
@@ -62,29 +65,35 @@ export default function App() {
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      <header className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
-        <h1 className="text-sm font-medium">jsongaze</h1>
-        <JsonFileSelect />
-        <JsonSearchBar disabled={treesDisabled} />
-        <div className="ml-auto flex gap-2">
-          <button
-            type="button"
-            disabled={treesDisabled}
-            onClick={expandAll}
-            className="inline-flex items-center justify-center rounded-md border border-input bg-background px-3 py-1.5 text-sm hover:bg-muted disabled:pointer-events-none disabled:opacity-50"
-          >
-            Open all trees
-          </button>
-          <button
-            type="button"
-            disabled={treesDisabled}
-            onClick={collapseAll}
-            className="inline-flex items-center justify-center rounded-md border border-input bg-background px-3 py-1.5 text-sm hover:bg-muted disabled:pointer-events-none disabled:opacity-50"
-          >
-            Close all trees
-          </button>
-        </div>
-      </header>
+      {mobile ? (
+        <header className="flex items-center border-b px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+          <h1 className="text-sm font-medium">jsongaze</h1>
+        </header>
+      ) : (
+        <header className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
+          <h1 className="text-sm font-medium">jsongaze</h1>
+          <JsonFileSelect />
+          <JsonSearchBar disabled={treesDisabled} />
+          <div className="ml-auto flex gap-2">
+            <button
+              type="button"
+              disabled={treesDisabled}
+              onClick={expandAll}
+              className="inline-flex items-center justify-center rounded-md border border-input bg-background px-3 py-1.5 text-sm hover:bg-muted disabled:pointer-events-none disabled:opacity-50"
+            >
+              Open all trees
+            </button>
+            <button
+              type="button"
+              disabled={treesDisabled}
+              onClick={collapseAll}
+              className="inline-flex items-center justify-center rounded-md border border-input bg-background px-3 py-1.5 text-sm hover:bg-muted disabled:pointer-events-none disabled:opacity-50"
+            >
+              Close all trees
+            </button>
+          </div>
+        </header>
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="p-4 font-mono text-sm">
           {showEmptyHint && (
@@ -97,8 +106,9 @@ export default function App() {
           {status === 'ready' && <JsonNode name={null} value={document} path="$" depth={0} />}
         </div>
       </div>
+      {mobile ? <MobileNav treesDisabled={treesDisabled} /> : null}
       {draggingFile ? (
-        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/80">
+        <div className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center bg-background/80">
           <p className="rounded-lg border border-dashed border-foreground/40 px-6 py-4 text-sm">
             Drop JSON to open
           </p>

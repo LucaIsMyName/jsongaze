@@ -1,7 +1,13 @@
 import { useRef } from 'react'
 import { useViewer } from '@/store'
 
-export function JsonFileSelect() {
+export function JsonFileSelect({
+  variant = 'toolbar',
+  onDone,
+}: {
+  variant?: 'toolbar' | 'sheet'
+  onDone?: () => void
+}) {
   const importedMeta = useViewer((state) => state.importedMeta)
   const importJsonFile = useViewer((state) => state.importJsonFile)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -12,7 +18,10 @@ export function JsonFileSelect() {
     event.target.value = ''
     if (!file) return
     await importJsonFile(file)
+    onDone?.()
   }
+
+  const openPicker = () => inputRef.current?.click()
 
   return (
     <>
@@ -24,16 +33,33 @@ export function JsonFileSelect() {
         tabIndex={-1}
         onChange={(event) => void onFileChange(event)}
       />
-      <span className="max-w-64 truncate text-sm text-muted-foreground" title={fileName}>
-        {fileName}
-      </span>
-      <button
-        type="button"
-        onClick={() => inputRef.current?.click()}
-        className="inline-flex items-center justify-center rounded-md border border-input bg-background px-3 py-1.5 text-sm hover:bg-muted"
-      >
-        Open JSON
-      </button>
+      {variant === 'sheet' ? (
+        <div className="flex flex-col gap-2">
+          <p className="truncate text-sm text-muted-foreground" title={fileName}>
+            {fileName}
+          </p>
+          <button
+            type="button"
+            onClick={openPicker}
+            className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-input bg-background px-3 text-sm hover:bg-muted"
+          >
+            Open JSON
+          </button>
+        </div>
+      ) : (
+        <>
+          <span className="max-w-64 truncate text-sm text-muted-foreground" title={fileName}>
+            {fileName}
+          </span>
+          <button
+            type="button"
+            onClick={openPicker}
+            className="inline-flex items-center justify-center rounded-md border border-input bg-background px-3 py-1.5 text-sm hover:bg-muted"
+          >
+            Open JSON
+          </button>
+        </>
+      )}
     </>
   )
 }
