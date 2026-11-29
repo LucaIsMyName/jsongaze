@@ -24,6 +24,7 @@ import {
   type JsonSearchType,
 } from "@/lib/json-search";
 import { useViewer } from "@/store";
+import { cn } from "@/lib/utils";
 
 const SCOPE_OPTIONS: {
   value: JsonSearchScope;
@@ -327,14 +328,14 @@ export function JsonSearchField({
           type="button"
           className={
             compact
-              ? "h-8 justify-start rounded-tl-none rounded-bl-none"
-              : "h-11 px-4 rounded-tl-none rounded-bl-none"
+              ? "h-8 justify-start rounded-tl-none rounded-bl-none "
+              : "h-11 px-4 rounded-tl-none rounded-bl-none border"
           }
           disabled={disabled}
           onClick={submit}
         >
           {compact ? <SearchIcon aria-hidden /> : null}
-          Search
+          <span className="sr-only">Search</span>
         </Button>
       </div>
       {searchQuery ? (
@@ -379,7 +380,7 @@ export function JsonSearchFilters({
             Clear
           </Button>
         </div>
-        <div className="grid grid-cols-3 gap-1" role="group" aria-label="Search in">
+        <div className="grid grid-cols-3" role="group" aria-label="Search in">
           {SCOPE_OPTIONS.map((option) => {
             const Icon = option.icon;
             const selected = searchScope === option.value;
@@ -389,11 +390,20 @@ export function JsonSearchFilters({
                 type="button"
                 variant={selected ? "default" : "outline"}
                 aria-pressed={selected}
-                className={compact ? "h-8 justify-start" : "h-11"}
+                className={cn(
+                  compact ? "h-8 justify-start" : "h-11",
+                  option.label === "Both"
+                    ? "rounded-tl-none rounded-bl-none border-l-0"
+                    : "",
+                  option.label === "Keys"
+                    ? "rounded-tr-none rounded-br-none border-r-0"
+                    : "",
+                  option.label === "Values" ? "rounded-none" : "",
+                )}
                 onClick={() => setSearchScope(option.value)}
               >
-                {compact ? <Icon aria-hidden /> : null}
-                {option.label}
+                {compact ? <Icon className="size-3.5" aria-hidden /> : null}
+                <span className="text-[11px]">{option.label}</span>
               </Button>
             );
           })}
@@ -407,7 +417,7 @@ export function JsonSearchFilters({
               type="button"
               variant="ghost"
               size="sm"
-              className="h-8 justify-start px-2"
+              className="h-8 justify-start px-2 "
               onClick={() => setSearchTypes([...ALL_JSON_SEARCH_TYPES])}
             >
               {compact ? <ListChecksIcon aria-hidden /> : null}
