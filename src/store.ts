@@ -27,6 +27,7 @@ type SavedViewer = {
   searchScope?: JsonSearchScope
   searchTypes?: JsonSearchType[]
   syntaxHighlight?: boolean
+  theme?: 'light' | 'dark'
 }
 
 export type ImportedMeta = { displayName: string }
@@ -48,6 +49,7 @@ type ViewerState = {
   matchValueAtPath: Record<string, true>
   matchCount: number
   syntaxHighlight: boolean
+  theme: 'light' | 'dark'
   loadFiles: () => Promise<void>
   importJsonFile: (file: File) => Promise<void>
   setOpen: (path: string, open: boolean) => void
@@ -64,6 +66,7 @@ type ViewerState = {
   runSearch: (query: string, scope: JsonSearchScope, types: JsonSearchType[]) => void
   clearSearch: () => void
   setSyntaxHighlight: (on: boolean) => void
+  setTheme: (theme: 'light' | 'dark') => void
 }
 
 const emptyMatchState = {
@@ -138,6 +141,7 @@ function readSaved(): SavedViewer {
       searchScope: parsed.searchScope,
       searchTypes: parsed.searchTypes,
       syntaxHighlight: typeof parsed.syntaxHighlight === 'boolean' ? parsed.syntaxHighlight : undefined,
+      theme: parsed.theme === 'dark' || parsed.theme === 'light' ? parsed.theme : undefined,
     }
   } catch {
     return { selected: null, expandedByFile: {} }
@@ -147,6 +151,16 @@ function readSaved(): SavedViewer {
 function writeSaved(next: SavedViewer) {
   localStorage.setItem(storageKey, JSON.stringify(next))
 }
+
+function savedTheme(): 'light' | 'dark' {
+  return readSaved().theme === 'dark' ? 'dark' : 'light'
+}
+
+function applyTheme(theme: 'light' | 'dark') {
+  document.documentElement.classList.toggle('dark', theme === 'dark')
+}
+
+applyTheme(savedTheme())
 
 function persistSearchPrefs(prefs: SavedSearchPrefs) {
   const saved = readSaved()
@@ -219,6 +233,7 @@ export const useViewer = create<ViewerState>((set, get) => ({
   searchScope: bootPrefs.searchScope,
   searchTypes: bootPrefs.searchTypes,
   syntaxHighlight: readSaved().syntaxHighlight !== false,
+  theme: savedTheme(),
   ...emptyMatchState,
   loadFiles: async () => {
     try {
@@ -385,5 +400,11 @@ export const useViewer = create<ViewerState>((set, get) => ({
     const saved = readSaved()
     writeSaved({ ...saved, syntaxHighlight: on })
     set({ syntaxHighlight: on })
+  },
+  setTheme: (theme) => {
+    const saved = readSaved()
+    writeSaved({ ...saved, theme })
+    applyTheme(theme)
+    set({ theme })
   },
 }))

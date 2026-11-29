@@ -1,6 +1,7 @@
 import { JsonFileSelect } from '@/components/json-file-select'
 import { JsonSearchField, JsonSearchFilters } from '@/components/json-search-bar'
 import { SyntaxColorsToggle } from '@/components/syntax-colors-toggle'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
 import { useViewer } from '@/store'
 
@@ -53,8 +54,9 @@ export function DesktopSidebar({ treesDisabled }: { treesDisabled: boolean }) {
           </Button>
         </section>
       </div>
-      <div className="border-t px-4 py-3">
+      <div className="flex flex-col gap-3 border-t px-4 py-3">
         <SyntaxColorsToggle id="desktop-syntax-colors" />
+        <ThemeToggle id="desktop-theme" />
       </div>
     </aside>
   )

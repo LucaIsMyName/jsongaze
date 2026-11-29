@@ -3,6 +3,7 @@ import { ChevronUpIcon, XIcon } from 'lucide-react'
 import { JsonFileSelect } from '@/components/json-file-select'
 import { JsonSearchField, JsonSearchFilters } from '@/components/json-search-bar'
 import { SyntaxColorsToggle } from '@/components/syntax-colors-toggle'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -103,8 +104,9 @@ export function MobileNav({ treesDisabled }: { treesDisabled: boolean }) {
               Close all trees
             </Button>
           </section>
-          <section className="border-t pt-4">
+          <section className="flex flex-col gap-3 border-t pt-4">
             <SyntaxColorsToggle id="mobile-syntax-colors" />
+            <ThemeToggle id="mobile-theme" />
           </section>
         </div>
       </SheetContent>
