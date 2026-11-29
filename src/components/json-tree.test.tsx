@@ -19,11 +19,28 @@ describe('JsonNode', () => {
     expect(screen.getByText('4 items')).toBeTruthy()
   })
 
-  it('scrolls a long value behind a sticky key', () => {
+  it('fades the value only after the row scrolls', () => {
     const long = 'a'.repeat(90)
     render(<JsonNode name={null} value={{ long }} path="$" />)
     expect(screen.getByText(`"${long}"`)).toBeTruthy()
-    expect(screen.getByText('long').className).toContain('sticky')
+    const sticky = screen.getByText('long').parentElement
+    expect(sticky?.className).toContain('sticky')
+    expect(sticky?.querySelector('[aria-label="string"]')).toBeTruthy()
+    expect(sticky?.querySelector('.to-transparent')).toBeNull()
+
+    const scroller = sticky?.closest('.overflow-x-auto')
+    if (!(scroller instanceof HTMLElement)) throw new Error('missing row scroller')
+    act(() => {
+      scroller.scrollLeft = 20
+      scroller.dispatchEvent(new Event('scroll'))
+    })
+    expect(sticky?.querySelector('.to-transparent')).toBeTruthy()
+
+    act(() => {
+      scroller.scrollLeft = 0
+      scroller.dispatchEvent(new Event('scroll'))
+    })
+    expect(sticky?.querySelector('.to-transparent')).toBeNull()
   })
 
   it('drops the string color when syntax colors are off', () => {

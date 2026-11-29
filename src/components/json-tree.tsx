@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode, type UIEvent } from 'react'
 import {
   BinaryIcon,
   BracesIcon,
@@ -77,6 +77,20 @@ function JsonTypeIcon({ value }: { value: unknown }) {
   )
 }
 
+function stickyCluster(isMatch: boolean) {
+  return cn(
+    'sticky left-0 z-10 flex shrink-0 items-center bg-background',
+    isMatch && 'bg-muted',
+  )
+}
+
+function stickyFade(isMatch: boolean) {
+  return cn(
+    'pointer-events-none absolute inset-y-0 right-0 w-6 translate-x-full bg-linear-to-r to-transparent',
+    isMatch ? 'from-muted' : 'from-background',
+  )
+}
+
 function childEntries(value: Record<string, unknown> | unknown[]) {
   if (Array.isArray(value)) {
     return value.map((item, index) => ({
@@ -127,29 +141,32 @@ export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
   const stickyDepth = Math.min(depth, MAX_STICKY_DEPTH)
   const isMatch = Boolean(matchPaths[path])
   const preview = previewValue(value)
+  const [scrolled, setScrolled] = useState(false)
+  const onRowScroll = (event: UIEvent<HTMLElement>) => {
+    const next = event.currentTarget.scrollLeft > 0
+    setScrolled((current) => (current === next ? current : next))
+  }
+  const fade = scrolled ? <span aria-hidden className={stickyFade(isMatch)} /> : null
 
   if (!isBranch(value)) {
     return (
-      <div className={cn('overflow-x-auto', isMatch && 'rounded-md bg-muted/50')}>
-        <div
-          className={cn(
-            'flex w-max min-w-full items-center gap-2 py-0.5',
-            name === null && 'pl-5',
-          )}
-        >
-          {name !== null && (
-            <HighlightedText
-              text={name}
-              query={searchQuery}
-              active={Boolean(matchKeyAtPath[path])}
-              className={cn(
-                'sticky left-0 z-10 shrink-0 py-0.5 pr-2 pl-5',
-                isMatch ? 'bg-muted' : 'bg-background',
-                typeColor ?? 'text-foreground',
-              )}
-            />
-          )}
-          <JsonTypeIcon value={value} />
+      <div
+        className={cn('overflow-x-auto', isMatch && 'rounded-md bg-muted/50')}
+        onScroll={onRowScroll}
+      >
+        <div className="flex w-max min-w-full items-center py-0.5">
+          <span className={cn(stickyCluster(isMatch), 'gap-2 py-0.5 pl-5')}>
+            {name !== null && (
+              <HighlightedText
+                text={name}
+                query={searchQuery}
+                active={Boolean(matchKeyAtPath[path])}
+                className={typeColor ?? 'text-foreground'}
+              />
+            )}
+            <JsonTypeIcon value={value} />
+            {fade}
+          </span>
           <HighlightedText
             text={preview}
             query={searchQuery}
@@ -176,14 +193,10 @@ export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
               'block min-h-(--json-sticky-row-h) w-full overflow-x-auto rounded-md py-0.5 text-left hover:bg-muted',
               isMatch && 'bg-muted/50',
             )}
+            onScroll={onRowScroll}
           >
-            <span className="flex w-max min-w-full items-center gap-1">
-              <span
-                className={cn(
-                  'sticky left-0 z-10 flex shrink-0 items-center gap-1 py-0.5 pr-2',
-                  isMatch ? 'bg-muted' : 'bg-background',
-                )}
-              >
+            <span className="flex w-max min-w-full items-center">
+              <span className={cn(stickyCluster(isMatch), 'gap-1 py-0.5')}>
                 <ChevronRightIcon
                   className={cn(
                     'size-4 shrink-0 text-muted-foreground transition-transform',
@@ -198,8 +211,9 @@ export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
                     className={cn('shrink-0', typeColor)}
                   />
                 )}
+                <JsonTypeIcon value={value} />
+                {fade}
               </span>
-              <JsonTypeIcon value={value} />
               <HighlightedText
                 text={preview}
                 query={searchQuery}
