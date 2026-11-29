@@ -1,4 +1,6 @@
 import {
+  ChevronDownIcon,
+  ChevronUpIcon,
   FilterIcon,
   KeyRoundIcon,
   LayersIcon,
@@ -18,6 +20,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Switch } from "@/components/ui/switch";
 import {
   ALL_JSON_SEARCH_TYPES,
   type JsonSearchScope,
@@ -51,6 +54,8 @@ function useJsonSearch() {
   const searchTypes = useViewer((state) => state.searchTypes);
   const searchQuery = useViewer((state) => state.searchQuery);
   const matchCount = useViewer((state) => state.matchCount);
+  const matchIndex = useViewer((state) => state.matchIndex);
+  const matchesOnly = useViewer((state) => state.matchesOnly);
   const setSearchDraft = useViewer((state) => state.setSearchDraft);
   const setSearchScope = useViewer((state) => state.setSearchScope);
   const setSearchTypes = useViewer((state) => state.setSearchTypes);
@@ -58,6 +63,9 @@ function useJsonSearch() {
   const clearSearchScope = useViewer((state) => state.clearSearchScope);
   const clearSearchTypes = useViewer((state) => state.clearSearchTypes);
   const runSearch = useViewer((state) => state.runSearch);
+  const nextMatch = useViewer((state) => state.nextMatch);
+  const prevMatch = useViewer((state) => state.prevMatch);
+  const setMatchesOnly = useViewer((state) => state.setMatchesOnly);
 
   const typesSummary =
     searchTypes.length === 0 ||
@@ -91,12 +99,17 @@ function useJsonSearch() {
     searchTypes,
     searchQuery,
     matchCount,
+    matchIndex,
+    matchesOnly,
     setSearchDraft,
     setSearchScope,
     setSearchTypes,
     clearSearchDraft,
     clearSearchScope,
     clearSearchTypes,
+    nextMatch,
+    prevMatch,
+    setMatchesOnly,
     commit,
     toggleType,
     typesSummary,
@@ -282,8 +295,13 @@ export function JsonSearchField({
     searchDraft,
     searchQuery,
     matchCount,
+    matchIndex,
+    matchesOnly,
     setSearchDraft,
     clearSearchDraft,
+    nextMatch,
+    prevMatch,
+    setMatchesOnly,
     commit,
   } = useJsonSearch();
 
@@ -339,9 +357,51 @@ export function JsonSearchField({
         </Button>
       </div>
       {searchQuery ? (
-        <p className="text-xs text-muted-foreground">
-          {matchCount} {matchCount === 1 ? "match" : "matches"}
-        </p>
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center gap-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              disabled={disabled || matchCount === 0}
+              aria-label="Previous match"
+              onClick={() => {
+                prevMatch();
+                onCommit?.();
+              }}
+            >
+              <ChevronUpIcon aria-hidden />
+            </Button>
+            <span className="min-w-14 text-center text-xs text-muted-foreground tabular-nums">
+              {matchCount === 0 ? "0 matches" : `${matchIndex + 1} of ${matchCount}`}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              disabled={disabled || matchCount === 0}
+              aria-label="Next match"
+              onClick={() => {
+                nextMatch();
+                onCommit?.();
+              }}
+            >
+              <ChevronDownIcon aria-hidden />
+            </Button>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="matches-only" className="text-xs font-normal">
+              Matches only
+            </Label>
+            <Switch
+              id="matches-only"
+              size="sm"
+              checked={matchesOnly}
+              disabled={disabled}
+              onCheckedChange={(checked) => setMatchesOnly(checked === true)}
+            />
+          </div>
+        </div>
       ) : null}
     </div>
   );

@@ -52,17 +52,24 @@ function typesAllow(types: JsonSearchType[], value: unknown): boolean {
   return allowed.includes(valueType(value))
 }
 
-export function branchPathPrefixes(path: string): string[] {
-  const prefixes = ['$']
-  if (path === '$') return prefixes
-  if (!path.startsWith('$')) return prefixes
-  let current = '$'
-  const tail = path.slice(1)
-  const re = /(\[\d+\]|\.[^.[\]]+)/g
-  for (const match of tail.matchAll(re)) {
-    current += match[0]
-    prefixes.push(current)
+export const ROOT_PATH = ''
+
+/** RFC 6901: escape `~` first, then `/`. */
+export function encodePointerToken(token: string): string {
+  return token.replaceAll('~', '~0').replaceAll('/', '~1')
+}
+
+export function childPath(parent: string, token: string): string {
+  return `${parent}/${encodePointerToken(token)}`
+}
+
+export function pointerPrefixes(path: string): string[] {
+  if (path === ROOT_PATH) return [ROOT_PATH]
+  const prefixes = [ROOT_PATH]
+  for (let index = 1; index < path.length; index++) {
+    if (path[index] === '/') prefixes.push(path.slice(0, index))
   }
+  prefixes.push(path)
   return prefixes
 }
 
@@ -93,7 +100,7 @@ export function searchJson(
     matchPaths[path] = true
     if (keyHit) matchKeyAtPath[path] = true
     if (valueHit) matchValueAtPath[path] = true
-    for (const prefix of branchPathPrefixes(path)) openSet.add(prefix)
+    for (const prefix of pointerPrefixes(path)) openSet.add(prefix)
   }
 
   function walk(value: unknown, path: string, keyName: string | null) {
@@ -119,17 +126,17 @@ export function searchJson(
 
     if (Array.isArray(value)) {
       for (let index = 0; index < value.length; index++) {
-        walk(value[index], `${path}[${index}]`, String(index))
+        walk(value[index], childPath(path, String(index)), String(index))
       }
       return
     }
 
     for (const key of Object.keys(value)) {
-      walk(value[key], `${path}.${key}`, key)
+      walk(value[key], childPath(path, key), key)
     }
   }
 
-  walk(document, '$', null)
+  walk(document, ROOT_PATH, null)
 
   return {
     matchPaths,

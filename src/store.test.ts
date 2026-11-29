@@ -67,19 +67,60 @@ describe('viewer store', () => {
     await useViewer.getState().importJsonFile(jsonFile('comments.json', comments))
 
     useViewer.getState().expandAll()
-    expect(useViewer.getState().expanded).toEqual({ $: true, '$.flags': true })
+    expect(useViewer.getState().expanded).toEqual({ '': true, '/flags': true })
 
     useViewer.getState().collapseAll()
-    expect(useViewer.getState().expanded).toEqual({ $: true, '$.flags': false })
+    expect(useViewer.getState().expanded).toEqual({ '': true, '/flags': false })
   })
 
   it('opens ancestor paths for a search hit', async () => {
     await useViewer.getState().importJsonFile(jsonFile('search.json', searchFile))
     useViewer.getState().runSearch('apple', 'value', [])
     const { expanded, matchPaths } = useViewer.getState()
-    expect(matchPaths['$.items[0].name']).toBe(true)
-    expect(expanded['$']).toBe(true)
-    expect(expanded['$.items']).toBe(true)
-    expect(expanded['$.items[0]']).toBe(true)
+    expect(matchPaths['/items/0/name']).toBe(true)
+    expect(expanded['']).toBe(true)
+    expect(expanded['/items']).toBe(true)
+    expect(expanded['/items/0']).toBe(true)
+    expect(useViewer.getState().matchList).toEqual(['/label', '/items/0/name'])
+    expect(useViewer.getState().matchIndex).toBe(0)
+  })
+
+  it('steps through matches and wraps', async () => {
+    await useViewer.getState().importJsonFile(jsonFile('search.json', searchFile))
+    useViewer.getState().runSearch('apple', 'value', [])
+    useViewer.getState().setOpen('/items', false)
+
+    useViewer.getState().nextMatch()
+    expect(useViewer.getState().matchIndex).toBe(1)
+    expect(useViewer.getState().expanded['/items']).toBe(true)
+    expect(useViewer.getState().matchList[useViewer.getState().matchIndex]).toBe('/items/0/name')
+
+    useViewer.getState().nextMatch()
+    expect(useViewer.getState().matchIndex).toBe(0)
+
+    useViewer.getState().prevMatch()
+    expect(useViewer.getState().matchIndex).toBe(1)
+  })
+
+  it('drops expanded paths saved in the old format', async () => {
+    localStorage.setItem(
+      'jsongaze',
+      JSON.stringify({
+        selected: 'imported',
+        expandedByFile: { imported: { $: true, '$.flags': false } },
+      }),
+    )
+    await useViewer.getState().importJsonFile(jsonFile('comments.json', comments))
+    expect(useViewer.getState().expanded).toEqual({ '': true })
+  })
+
+  it('keeps matches-only when search is cleared', async () => {
+    await useViewer.getState().importJsonFile(jsonFile('search.json', searchFile))
+    useViewer.getState().setMatchesOnly(false)
+    useViewer.getState().runSearch('apple', 'value', [])
+    useViewer.getState().clearSearch()
+    expect(useViewer.getState().matchesOnly).toBe(false)
+    expect(useViewer.getState().matchList).toEqual([])
+    expect(JSON.parse(localStorage.getItem('jsongaze') ?? '{}').matchesOnly).toBe(false)
   })
 })

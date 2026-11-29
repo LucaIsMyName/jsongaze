@@ -3,7 +3,9 @@ import { getImported, setImported } from '@/lib/imported-json-db'
 import { parseJsonDocument } from '@/lib/parse-json'
 import {
   ALL_JSON_SEARCH_TYPES,
-  branchPathPrefixes,
+  childPath,
+  pointerPrefixes,
+  ROOT_PATH,
   searchJson,
   type JsonSearchScope,
   type JsonSearchType,
@@ -28,6 +30,7 @@ type SavedViewer = {
   searchScope?: JsonSearchScope
   searchTypes?: JsonSearchType[]
   syntaxHighlight?: boolean
+  matchesOnly?: boolean
   theme?: 'light' | 'dark'
 }
 
@@ -48,7 +51,12 @@ type ViewerState = {
   matchPaths: Record<string, true>
   matchKeyAtPath: Record<string, true>
   matchValueAtPath: Record<string, true>
+  matchVisiblePaths: Record<string, true>
+  matchList: string[]
+  matchIndex: number
+  matchFocus: number
   matchCount: number
+  matchesOnly: boolean
   syntaxHighlight: boolean
   theme: 'light' | 'dark'
   loadFiles: () => Promise<void>
@@ -65,16 +73,25 @@ type ViewerState = {
   clearSearchScope: () => void
   clearSearchTypes: () => void
   runSearch: (query: string, scope: JsonSearchScope, types: JsonSearchType[]) => void
+  nextMatch: () => void
+  prevMatch: () => void
+  setMatchesOnly: (on: boolean) => void
   clearSearch: () => void
   setSyntaxHighlight: (on: boolean) => void
   setTheme: (theme: 'light' | 'dark') => void
 }
+
+const rootExpanded: ExpandedMap = { [ROOT_PATH]: true }
 
 const emptyMatchState = {
   searchQuery: '',
   matchPaths: {} as Record<string, true>,
   matchKeyAtPath: {} as Record<string, true>,
   matchValueAtPath: {} as Record<string, true>,
+  matchVisiblePaths: {} as Record<string, true>,
+  matchList: [] as string[],
+  matchIndex: -1,
+  matchFocus: 0,
   matchCount: 0,
 }
 
@@ -110,18 +127,16 @@ function isBranch(value: unknown): value is Record<string, unknown> | unknown[] 
   return typeof value === 'object' && value !== null
 }
 
-function collectBranchPaths(value: unknown, path = '$'): string[] {
+function collectBranchPaths(value: unknown, path = ROOT_PATH): string[] {
   if (!isBranch(value)) return []
   const paths = [path]
   if (Array.isArray(value)) {
     for (let index = 0; index < value.length; index++) {
-      const childPath = `${path}[${index}]`
-      paths.push(...collectBranchPaths(value[index], childPath))
+      paths.push(...collectBranchPaths(value[index], childPath(path, String(index))))
     }
   } else {
     for (const key of Object.keys(value)) {
-      const childPath = `${path}.${key}`
-      paths.push(...collectBranchPaths(value[key], childPath))
+      paths.push(...collectBranchPaths(value[key], childPath(path, key)))
     }
   }
   return paths
@@ -142,6 +157,7 @@ function readSaved(): SavedViewer {
       searchScope: parsed.searchScope,
       searchTypes: parsed.searchTypes,
       syntaxHighlight: typeof parsed.syntaxHighlight === 'boolean' ? parsed.syntaxHighlight : undefined,
+      matchesOnly: typeof parsed.matchesOnly === 'boolean' ? parsed.matchesOnly : undefined,
       theme: parsed.theme === 'dark' || parsed.theme === 'light' ? parsed.theme : undefined,
     }
   } catch {
@@ -187,7 +203,28 @@ function rerunSearchIfReady(get: () => ViewerState) {
 }
 
 function expandedFor(fileId: string) {
-  return readSaved().expandedByFile[fileId] ?? { $: true }
+  const saved = readSaved().expandedByFile[fileId]
+  if (!saved || '$' in saved) return { ...rootExpanded }
+  return saved
+}
+
+function savedMatchesOnly() {
+  const saved = readSaved().matchesOnly
+  return saved === undefined ? true : saved
+}
+
+function revealMatch(
+  set: (partial: Partial<ViewerState>) => void,
+  get: () => ViewerState,
+  index: number,
+) {
+  const { matchList, matchFocus } = get()
+  const path = matchList[index]
+  if (path === undefined) return
+  const expanded = { ...get().expanded }
+  for (const prefix of pointerPrefixes(path)) expanded[prefix] = true
+  set({ matchIndex: index, matchFocus: matchFocus + 1, expanded })
+  persistExpanded(get, expanded)
 }
 
 function persistExpanded(get: () => ViewerState, expanded: ExpandedMap) {
@@ -229,10 +266,11 @@ export const useViewer = create<ViewerState>((set, get) => ({
   document: null,
   status: 'idle',
   error: null,
-  expanded: { $: true },
+  expanded: { ...rootExpanded },
   searchDraft: bootPrefs.searchDraft,
   searchScope: bootPrefs.searchScope,
   searchTypes: bootPrefs.searchTypes,
+  matchesOnly: savedMatchesOnly(),
   syntaxHighlight: readSaved().syntaxHighlight !== false,
   theme: savedTheme(),
   ...emptyMatchState,
@@ -249,7 +287,7 @@ export const useViewer = create<ViewerState>((set, get) => ({
           document: null,
           status: 'idle',
           error: null,
-          expanded: { $: true },
+          expanded: { ...rootExpanded },
         })
         return
       }
@@ -312,14 +350,14 @@ export const useViewer = create<ViewerState>((set, get) => ({
     const { document, status } = get()
     if (status !== 'ready' || document == null) return
     const expanded = Object.fromEntries(
-      collectBranchPaths(document).map((path) => [path, path === '$']),
+      collectBranchPaths(document).map((path) => [path, path === ROOT_PATH]),
     )
     set({ expanded })
     persistExpanded(get, expanded)
   },
   expandSubtree: (path, value) => {
     if (!isBranch(value)) return
-    const targets = new Set([...branchPathPrefixes(path), ...collectBranchPaths(value, path)])
+    const targets = new Set([...pointerPrefixes(path), ...collectBranchPaths(value, path)])
     const expanded = { ...get().expanded }
     for (const key of targets) expanded[key] = true
     set({ expanded })
@@ -373,6 +411,7 @@ export const useViewer = create<ViewerState>((set, get) => ({
     for (const path of result.pathsToOpen) expanded[path] = true
 
     const resolvedTypes = types.length === 0 ? [...ALL_JSON_SEARCH_TYPES] : [...types]
+    const matchList = Object.keys(result.matchPaths)
 
     set({
       searchDraft: trimmed,
@@ -382,6 +421,10 @@ export const useViewer = create<ViewerState>((set, get) => ({
       matchPaths: result.matchPaths,
       matchKeyAtPath: result.matchKeyAtPath,
       matchValueAtPath: result.matchValueAtPath,
+      matchVisiblePaths: Object.fromEntries(result.pathsToOpen.map((path) => [path, true as const])),
+      matchList,
+      matchIndex: matchList.length > 0 ? 0 : -1,
+      matchFocus: get().matchFocus + 1,
       matchCount: result.matchCount,
       expanded,
     })
@@ -391,6 +434,23 @@ export const useViewer = create<ViewerState>((set, get) => ({
       searchTypes: types.length === 0 ? [] : [...types],
     })
     persistExpanded(get, expanded)
+  },
+  nextMatch: () => {
+    const { matchList, matchIndex } = get()
+    if (matchList.length === 0) return
+    const next = matchIndex < 0 ? 0 : (matchIndex + 1) % matchList.length
+    revealMatch(set, get, next)
+  },
+  prevMatch: () => {
+    const { matchList, matchIndex } = get()
+    if (matchList.length === 0) return
+    const prev = matchIndex <= 0 ? matchList.length - 1 : matchIndex - 1
+    revealMatch(set, get, prev)
+  },
+  setMatchesOnly: (on) => {
+    const saved = readSaved()
+    writeSaved({ ...saved, matchesOnly: on })
+    set({ matchesOnly: on })
   },
   clearSearch: () => {
     const prefs = defaultSearchPrefs()

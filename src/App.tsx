@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { DesktopSidebar } from '@/components/desktop-sidebar'
 import { MobileNav } from '@/components/mobile-nav'
 import { JsonNode } from '@/components/json-tree'
+import { ROOT_PATH } from '@/lib/json-search'
 import { useMediaQuery } from '@/lib/use-media-query'
 import { useViewer } from '@/store'
 
@@ -78,7 +79,7 @@ export default function App() {
           )}
           {status === 'loading' && <p className="text-muted-foreground">Loading…</p>}
           {error ? <p className="mb-2 text-sm text-destructive">{error}</p> : null}
-          {status === 'ready' && <JsonNode name={null} value={document} path="$" depth={0} />}
+          {status === 'ready' && <JsonNode name={null} value={document} path={ROOT_PATH} depth={0} />}
         </div>
       </div>
       {mobile ? <MobileNav treesDisabled={treesDisabled} /> : null}

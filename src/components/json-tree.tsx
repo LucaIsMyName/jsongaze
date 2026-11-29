@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type UIEvent } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type UIEvent } from 'react'
 import {
   BinaryIcon,
   BracesIcon,
@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/context-menu'
 import { HighlightedText } from '@/components/highlighted-text'
 import { cn } from 'cn'
-import { previewValue } from '@/lib/json-search'
+import { childPath, pointerPrefixes, previewValue, ROOT_PATH } from '@/lib/json-search'
 import { useViewer } from '@/store'
 
 const MAX_STICKY_DEPTH = 8
@@ -91,19 +91,42 @@ function stickyFade(isMatch: boolean) {
   )
 }
 
-function childEntries(value: Record<string, unknown> | unknown[]) {
+function shownWhenFiltering(
+  path: string,
+  matchPaths: Record<string, true>,
+  matchVisiblePaths: Record<string, true>,
+) {
+  if (matchVisiblePaths[path]) return true
+  for (const prefix of pointerPrefixes(path)) {
+    if (prefix !== path && matchPaths[prefix]) return true
+  }
+  return false
+}
+
+function childEntries(parent: string, value: Record<string, unknown> | unknown[]) {
   if (Array.isArray(value)) {
     return value.map((item, index) => ({
       key: String(index),
-      path: `[${index}]`,
+      path: childPath(parent, String(index)),
       value: item,
     }))
   }
-  return Object.entries(value).map(([key, child]) => ({
+  return Object.keys(value).map((key) => ({
     key,
-    path: `.${key}`,
-    value: child,
+    path: childPath(parent, key),
+    value: value[key],
   }))
+}
+
+function useMatchRow(path: string) {
+  const active = useViewer((state) => state.matchList[state.matchIndex] === path)
+  const focus = useViewer((state) => (state.matchList[state.matchIndex] === path ? state.matchFocus : 0))
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (focus === 0) return
+    ref.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [focus])
+  return { active, ref }
 }
 
 function BranchContextMenu({
@@ -130,12 +153,15 @@ function BranchContextMenu({
 }
 
 export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
-  const open = useViewer((state) => state.expanded[path] ?? path === '$')
+  const open = useViewer((state) => state.expanded[path] ?? path === ROOT_PATH)
   const setOpen = useViewer((state) => state.setOpen)
   const searchQuery = useViewer((state) => state.searchQuery)
+  const matchesOnly = useViewer((state) => state.matchesOnly)
   const matchPaths = useViewer((state) => state.matchPaths)
   const matchKeyAtPath = useViewer((state) => state.matchKeyAtPath)
   const matchValueAtPath = useViewer((state) => state.matchValueAtPath)
+  const matchVisiblePaths = useViewer((state) => state.matchVisiblePaths)
+  const { active, ref } = useMatchRow(path)
   const syntaxHighlight = useViewer((state) => state.syntaxHighlight)
   const typeColor = syntaxHighlight ? typeColorClass(value) : null
   const stickyDepth = Math.min(depth, MAX_STICKY_DEPTH)
@@ -151,7 +177,13 @@ export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
   if (!isBranch(value)) {
     return (
       <div
-        className={cn('overflow-x-auto', isMatch && 'rounded-md bg-muted/50')}
+        ref={ref}
+        data-match-active={active || undefined}
+        className={cn(
+          'overflow-x-auto',
+          isMatch && 'rounded-md bg-muted/50',
+          active && 'ring-1 ring-primary/60',
+        )}
         onScroll={onRowScroll}
       >
         <div className="flex w-max min-w-full items-center py-0.5">
@@ -181,7 +213,12 @@ export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
   return (
     <Collapsible open={open} onOpenChange={(next) => setOpen(path, next)}>
       <div
-        className="sticky border-b border-border/60 bg-background/95 backdrop-blur-sm"
+        ref={ref}
+        data-match-active={active || undefined}
+        className={cn(
+          'sticky border-b border-border/60 bg-background/95 backdrop-blur-sm',
+          active && '',
+        )}
         style={{
           top: `calc(var(--json-sticky-row-h) * ${stickyDepth})`,
           zIndex: 10 + MAX_STICKY_DEPTH - stickyDepth,
@@ -227,15 +264,22 @@ export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
       <CollapsibleContent>
         {open && (
           <div className="ml-2 border-l border-border pl-2">
-            {childEntries(value).map((child) => (
-              <JsonNode
-                key={child.path}
-                name={child.key}
-                value={child.value}
-                path={`${path}${child.path}`}
-                depth={depth + 1}
-              />
-            ))}
+            {childEntries(path, value)
+              .filter(
+                (child) =>
+                  !matchesOnly ||
+                  !searchQuery ||
+                  shownWhenFiltering(child.path, matchPaths, matchVisiblePaths),
+              )
+              .map((child) => (
+                <JsonNode
+                  key={child.path}
+                  name={child.key}
+                  value={child.value}
+                  path={child.path}
+                  depth={depth + 1}
+                />
+              ))}
           </div>
         )}
       </CollapsibleContent>
