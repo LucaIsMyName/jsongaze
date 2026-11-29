@@ -1,0 +1,182 @@
+import { FilterIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import {
+  ALL_JSON_SEARCH_TYPES,
+  type JsonSearchScope,
+  type JsonSearchType,
+} from '@/lib/json-search'
+import { useViewer } from '@/store'
+
+const SCOPE_OPTIONS: { value: JsonSearchScope; label: string }[] = [
+  { value: 'key', label: 'Keys' },
+  { value: 'value', label: 'Values' },
+  { value: 'both', label: 'Both' },
+]
+
+const TYPE_LABELS: Record<JsonSearchType, string> = {
+  string: 'String',
+  number: 'Number',
+  boolean: 'Boolean',
+  null: 'Null',
+  array: 'Array',
+  object: 'Object',
+}
+
+export function JsonSearchBar({ disabled }: { disabled: boolean }) {
+  const searchDraft = useViewer((state) => state.searchDraft)
+  const searchScope = useViewer((state) => state.searchScope)
+  const searchTypes = useViewer((state) => state.searchTypes)
+  const searchQuery = useViewer((state) => state.searchQuery)
+  const matchCount = useViewer((state) => state.matchCount)
+  const setSearchDraft = useViewer((state) => state.setSearchDraft)
+  const setSearchScope = useViewer((state) => state.setSearchScope)
+  const setSearchTypes = useViewer((state) => state.setSearchTypes)
+  const clearSearchDraft = useViewer((state) => state.clearSearchDraft)
+  const clearSearchScope = useViewer((state) => state.clearSearchScope)
+  const clearSearchTypes = useViewer((state) => state.clearSearchTypes)
+  const runSearch = useViewer((state) => state.runSearch)
+
+  const typesSummary =
+    searchTypes.length === 0 || searchTypes.length === ALL_JSON_SEARCH_TYPES.length
+      ? 'All types'
+      : `${searchTypes.length} types`
+
+  const commit = () => {
+    const trimmed = searchDraft.trim()
+    if (!trimmed) {
+      clearSearchDraft()
+      return
+    }
+    runSearch(trimmed, searchScope, searchTypes)
+  }
+
+  const toggleType = (type: JsonSearchType, checked: boolean) => {
+    const base = searchTypes.length === 0 ? [...ALL_JSON_SEARCH_TYPES] : searchTypes
+    const next = checked
+      ? base.includes(type)
+        ? base
+        : [...base, type]
+      : base.filter((t) => t !== type)
+    setSearchTypes(next.length === 0 ? [] : next)
+  }
+
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-2">
+      <div className="relative max-w-md min-w-0 flex-1">
+        <Input
+          className="pr-8"
+          placeholder="Search JSON…"
+          disabled={disabled}
+          value={searchDraft}
+          onChange={(e) => setSearchDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commit()
+          }}
+        />
+        {searchDraft ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            disabled={disabled}
+            className="absolute top-1/2 right-1 size-6 -translate-y-1/2"
+            aria-label="Clear search"
+            onClick={() => clearSearchDraft()}
+          >
+            <XIcon className="size-3.5" aria-hidden />
+          </Button>
+        ) : null}
+      </div>
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button type="button" variant="outline" size="sm" disabled={disabled} className="shrink-0 gap-1">
+            <SlidersHorizontalIcon className="size-4" aria-hidden />
+            {SCOPE_OPTIONS.find((o) => o.value === searchScope)?.label ?? 'Both'}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-44 p-3" align="start">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-muted-foreground">Search in</p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={() => clearSearchScope()}
+            >
+              Clear
+            </Button>
+          </div>
+          <RadioGroup value={searchScope} onValueChange={(v) => setSearchScope(v as JsonSearchScope)}>
+            {SCOPE_OPTIONS.map((option) => (
+              <div key={option.value} className="flex items-center gap-2 py-1">
+                <RadioGroupItem value={option.value} id={`scope-${option.value}`} />
+                <Label htmlFor={`scope-${option.value}`} className="font-normal">
+                  {option.label}
+                </Label>
+              </div>
+            ))}
+          </RadioGroup>
+        </PopoverContent>
+      </Popover>
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button type="button" variant="outline" size="sm" disabled={disabled} className="shrink-0 gap-1">
+            <FilterIcon className="size-4" aria-hidden />
+            {typesSummary}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-52 p-3" align="start">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-muted-foreground">Value types</p>
+            <div className="flex gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs"
+                onClick={() => setSearchTypes([...ALL_JSON_SEARCH_TYPES])}
+              >
+                All
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs"
+                onClick={() => clearSearchTypes()}
+              >
+                Clear
+              </Button>
+            </div>
+          </div>
+          <div className="flex flex-col gap-1">
+            {ALL_JSON_SEARCH_TYPES.map((type) => (
+              <div key={type} className="flex items-center gap-2 py-0.5">
+                <Checkbox
+                  id={`type-${type}`}
+                  checked={searchTypes.length === 0 || searchTypes.includes(type)}
+                  onCheckedChange={(checked) => toggleType(type, checked === true)}
+                />
+                <Label htmlFor={`type-${type}`} className="font-normal">
+                  {TYPE_LABELS[type]}
+                </Label>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-[11px] text-muted-foreground">Empty selection = all types. Applies on Enter.</p>
+        </PopoverContent>
+      </Popover>
+      {searchQuery ? (
+        <span className="shrink-0 text-xs text-muted-foreground">
+          {matchCount} {matchCount === 1 ? 'match' : 'matches'}
+        </span>
+      ) : null}
+    </div>
+  )
+}

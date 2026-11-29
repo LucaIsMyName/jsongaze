@@ -1,0 +1,200 @@
+import type { ReactNode } from 'react'
+import {
+  BinaryIcon,
+  BracesIcon,
+  BracketsIcon,
+  ChevronRightIcon,
+  CircleSlashIcon,
+  HashIcon,
+  QuoteIcon,
+  ToggleLeftIcon,
+} from 'lucide-react'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from '@/components/ui/context-menu'
+import { HighlightedText } from '@/components/highlighted-text'
+import { cn } from 'cn'
+import { previewValue } from '@/lib/json-search'
+import { useViewer } from '@/store'
+
+const MAX_STICKY_DEPTH = 8
+
+type JsonNodeProps = {
+  name: string | null
+  value: unknown
+  path: string
+  depth?: number
+}
+
+function isBranch(value: unknown): value is Record<string, unknown> | unknown[] {
+  return typeof value === 'object' && value !== null
+}
+
+function typeLabel(value: unknown) {
+  if (value === null) return 'null'
+  if (Array.isArray(value)) return 'array'
+  return typeof value
+}
+
+function JsonTypeIcon({ value }: { value: unknown }) {
+  const label = typeLabel(value)
+  const className = 'size-3.5 shrink-0 text-muted-foreground'
+  const icon =
+    value === null ? (
+      <CircleSlashIcon className={className} aria-hidden />
+    ) : Array.isArray(value) ? (
+      <BracketsIcon className={className} aria-hidden />
+    ) : typeof value === 'object' ? (
+      <BracesIcon className={className} aria-hidden />
+    ) : typeof value === 'string' ? (
+      <QuoteIcon className={className} aria-hidden />
+    ) : typeof value === 'number' ? (
+      <HashIcon className={className} aria-hidden />
+    ) : typeof value === 'boolean' ? (
+      <ToggleLeftIcon className={className} aria-hidden />
+    ) : (
+      <BinaryIcon className={className} aria-hidden />
+    )
+
+  return (
+    <span className="inline-flex shrink-0 items-center" title={label} aria-label={label}>
+      {icon}
+    </span>
+  )
+}
+
+function childEntries(value: Record<string, unknown> | unknown[]) {
+  if (Array.isArray(value)) {
+    return value.map((item, index) => ({
+      key: String(index),
+      path: `[${index}]`,
+      value: item,
+    }))
+  }
+  return Object.entries(value).map(([key, child]) => ({
+    key,
+    path: `.${key}`,
+    value: child,
+  }))
+}
+
+function BranchContextMenu({
+  path,
+  value,
+  children,
+}: {
+  path: string
+  value: Record<string, unknown> | unknown[]
+  children: ReactNode
+}) {
+  const expandSubtree = useViewer((state) => state.expandSubtree)
+  const collapseSubtree = useViewer((state) => state.collapseSubtree)
+
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+      <ContextMenuContent>
+        <ContextMenuItem onSelect={() => expandSubtree(path, value)}>Expand subtree</ContextMenuItem>
+        <ContextMenuItem onSelect={() => collapseSubtree(path, value)}>Collapse subtree</ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  )
+}
+
+export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
+  const open = useViewer((state) => state.expanded[path] ?? path === '$')
+  const setOpen = useViewer((state) => state.setOpen)
+  const searchQuery = useViewer((state) => state.searchQuery)
+  const matchPaths = useViewer((state) => state.matchPaths)
+  const matchKeyAtPath = useViewer((state) => state.matchKeyAtPath)
+  const matchValueAtPath = useViewer((state) => state.matchValueAtPath)
+  const stickyDepth = Math.min(depth, MAX_STICKY_DEPTH)
+  const isMatch = Boolean(matchPaths[path])
+  const preview = previewValue(value)
+
+  if (!isBranch(value)) {
+    return (
+      <div
+        className={cn(
+          'flex min-w-0 items-center gap-2 py-0.5 pl-5',
+          isMatch && 'rounded-md bg-muted/50',
+        )}
+      >
+        {name !== null && (
+          <HighlightedText
+            text={name}
+            query={searchQuery}
+            active={Boolean(matchKeyAtPath[path])}
+            className="shrink-0 text-foreground"
+          />
+        )}
+        <JsonTypeIcon value={value} />
+        <HighlightedText
+          text={preview}
+          query={searchQuery}
+          active={Boolean(matchValueAtPath[path])}
+          className="min-w-0 truncate text-foreground"
+        />
+      </div>
+    )
+  }
+
+  return (
+    <Collapsible open={open} onOpenChange={(next) => setOpen(path, next)}>
+      <div
+        className="sticky border-b border-border/60 bg-background/95 backdrop-blur-sm"
+        style={{
+          top: `calc(var(--json-sticky-row-h) * ${stickyDepth})`,
+          zIndex: 10 + MAX_STICKY_DEPTH - stickyDepth,
+        }}
+      >
+        <BranchContextMenu path={path} value={value}>
+          <CollapsibleTrigger
+            className={cn(
+              'flex min-h-(--json-sticky-row-h) w-full min-w-0 items-center gap-1 rounded-md py-0.5 text-left hover:bg-muted',
+              isMatch && 'bg-muted/50',
+            )}
+          >
+            <ChevronRightIcon
+              className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')}
+            />
+            {name !== null && (
+              <HighlightedText
+                text={name}
+                query={searchQuery}
+                active={Boolean(matchKeyAtPath[path])}
+                className="shrink-0"
+              />
+            )}
+            <JsonTypeIcon value={value} />
+            <HighlightedText
+              text={preview}
+              query={searchQuery}
+              active={Boolean(matchValueAtPath[path])}
+              className="truncate text-muted-foreground"
+            />
+          </CollapsibleTrigger>
+        </BranchContextMenu>
+      </div>
+      <CollapsibleContent>
+        {open && (
+          <div className="ml-2 border-l border-border pl-2">
+            {childEntries(value).map((child) => (
+              <JsonNode
+                key={child.path}
+                name={child.key}
+                value={child.value}
+                path={`${path}${child.path}`}
+                depth={depth + 1}
+              />
+            ))}
+          </div>
+        )}
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}

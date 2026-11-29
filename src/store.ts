@@ -1,0 +1,379 @@
+import { create } from 'zustand'
+import { getImported, setImported } from '@/lib/imported-json-db'
+import {
+  ALL_JSON_SEARCH_TYPES,
+  branchPathPrefixes,
+  searchJson,
+  type JsonSearchScope,
+  type JsonSearchType,
+} from '@/lib/json-search'
+
+const storageKey = 'jsongaze'
+const fileId = 'imported'
+
+type LoadStatus = 'idle' | 'loading' | 'ready' | 'error'
+type ExpandedMap = Record<string, boolean>
+
+type SavedSearchPrefs = {
+  searchDraft: string
+  searchScope: JsonSearchScope
+  searchTypes: JsonSearchType[]
+}
+
+type SavedViewer = {
+  selected: string | null
+  expandedByFile: Record<string, ExpandedMap>
+  searchDraft?: string
+  searchScope?: JsonSearchScope
+  searchTypes?: JsonSearchType[]
+}
+
+export type ImportedMeta = { displayName: string }
+
+type ViewerState = {
+  importedMeta: ImportedMeta | null
+  filesReady: boolean
+  selected: string | null
+  document: unknown
+  status: LoadStatus
+  error: string | null
+  expanded: ExpandedMap
+  searchDraft: string
+  searchQuery: string
+  searchScope: JsonSearchScope
+  searchTypes: JsonSearchType[]
+  matchPaths: Record<string, true>
+  matchKeyAtPath: Record<string, true>
+  matchValueAtPath: Record<string, true>
+  matchCount: number
+  loadFiles: () => Promise<void>
+  importJsonFile: (file: File) => Promise<void>
+  setOpen: (path: string, open: boolean) => void
+  expandAll: () => void
+  collapseAll: () => void
+  expandSubtree: (path: string, value: unknown) => void
+  collapseSubtree: (path: string, value: unknown) => void
+  setSearchDraft: (draft: string) => void
+  setSearchScope: (scope: JsonSearchScope) => void
+  setSearchTypes: (types: JsonSearchType[]) => void
+  clearSearchDraft: () => void
+  clearSearchScope: () => void
+  clearSearchTypes: () => void
+  runSearch: (query: string, scope: JsonSearchScope, types: JsonSearchType[]) => void
+  clearSearch: () => void
+}
+
+const emptyMatchState = {
+  searchQuery: '',
+  matchPaths: {} as Record<string, true>,
+  matchKeyAtPath: {} as Record<string, true>,
+  matchValueAtPath: {} as Record<string, true>,
+  matchCount: 0,
+}
+
+function defaultSearchPrefs(): SavedSearchPrefs {
+  return {
+    searchDraft: '',
+    searchScope: 'both',
+    searchTypes: [],
+  }
+}
+
+function parseSearchScope(value: unknown): JsonSearchScope {
+  if (value === 'key' || value === 'value' || value === 'both') return value
+  return 'both'
+}
+
+function parseSearchTypes(value: unknown): JsonSearchType[] {
+  if (!Array.isArray(value)) return []
+  const allowed = new Set(ALL_JSON_SEARCH_TYPES)
+  return value.filter((t): t is JsonSearchType => typeof t === 'string' && allowed.has(t as JsonSearchType))
+}
+
+function searchPrefsFromSaved(saved: SavedViewer): SavedSearchPrefs {
+  return {
+    searchDraft: typeof saved.searchDraft === 'string' ? saved.searchDraft : '',
+    searchScope: parseSearchScope(saved.searchScope),
+    searchTypes:
+      saved.searchTypes === undefined ? [] : parseSearchTypes(saved.searchTypes),
+  }
+}
+
+function isBranch(value: unknown): value is Record<string, unknown> | unknown[] {
+  return typeof value === 'object' && value !== null
+}
+
+function collectBranchPaths(value: unknown, path = '$'): string[] {
+  if (!isBranch(value)) return []
+  const paths = [path]
+  if (Array.isArray(value)) {
+    for (let index = 0; index < value.length; index++) {
+      const childPath = `${path}[${index}]`
+      paths.push(...collectBranchPaths(value[index], childPath))
+    }
+  } else {
+    for (const key of Object.keys(value)) {
+      const childPath = `${path}.${key}`
+      paths.push(...collectBranchPaths(value[key], childPath))
+    }
+  }
+  return paths
+}
+
+function readSaved(): SavedViewer {
+  try {
+    const raw = localStorage.getItem(storageKey)
+    if (!raw) return { selected: null, expandedByFile: {} }
+    const parsed = JSON.parse(raw) as Partial<SavedViewer>
+    return {
+      selected: typeof parsed.selected === 'string' ? parsed.selected : null,
+      expandedByFile:
+        parsed.expandedByFile && typeof parsed.expandedByFile === 'object'
+          ? parsed.expandedByFile
+          : {},
+      searchDraft: typeof parsed.searchDraft === 'string' ? parsed.searchDraft : undefined,
+      searchScope: parsed.searchScope,
+      searchTypes: parsed.searchTypes,
+    }
+  } catch {
+    return { selected: null, expandedByFile: {} }
+  }
+}
+
+function writeSaved(next: SavedViewer) {
+  localStorage.setItem(storageKey, JSON.stringify(next))
+}
+
+function persistSearchPrefs(prefs: SavedSearchPrefs) {
+  const saved = readSaved()
+  writeSaved({
+    ...saved,
+    searchDraft: prefs.searchDraft,
+    searchScope: prefs.searchScope,
+    searchTypes: prefs.searchTypes,
+  })
+}
+
+function currentSearchPrefs(get: () => ViewerState): SavedSearchPrefs {
+  const { searchDraft, searchScope, searchTypes } = get()
+  return { searchDraft, searchScope, searchTypes: [...searchTypes] }
+}
+
+function rerunSearchIfReady(get: () => ViewerState) {
+  const { searchDraft, searchScope, searchTypes, status, document } = get()
+  if (status !== 'ready' || document == null) return
+  const trimmed = searchDraft.trim()
+  if (!trimmed) return
+  get().runSearch(trimmed, searchScope, searchTypes)
+}
+
+function expandedFor(fileId: string) {
+  return readSaved().expandedByFile[fileId] ?? { $: true }
+}
+
+function persistExpanded(get: () => ViewerState, expanded: ExpandedMap) {
+  const selected = get().selected
+  if (!selected) return
+  const saved = readSaved()
+  writeSaved({
+    ...saved,
+    selected,
+    expandedByFile: { ...saved.expandedByFile, [selected]: expanded },
+  })
+}
+
+const bootPrefs = searchPrefsFromSaved(readSaved())
+
+function openImported(
+  set: (partial: Partial<ViewerState>) => void,
+  get: () => ViewerState,
+  entry: { displayName: string; document: unknown },
+) {
+  const saved = readSaved()
+  writeSaved({ ...saved, selected: fileId })
+  set({
+    importedMeta: { displayName: entry.displayName },
+    selected: fileId,
+    document: entry.document,
+    status: 'ready',
+    error: null,
+    expanded: expandedFor(fileId),
+    ...emptyMatchState,
+  })
+  rerunSearchIfReady(get)
+}
+
+export const useViewer = create<ViewerState>((set, get) => ({
+  importedMeta: null,
+  filesReady: false,
+  selected: null,
+  document: null,
+  status: 'idle',
+  error: null,
+  expanded: { $: true },
+  searchDraft: bootPrefs.searchDraft,
+  searchScope: bootPrefs.searchScope,
+  searchTypes: bootPrefs.searchTypes,
+  ...emptyMatchState,
+  loadFiles: async () => {
+    try {
+      const entry = await getImported()
+      if (!entry) {
+        const saved = readSaved()
+        if (saved.selected) writeSaved({ ...saved, selected: null })
+        set({
+          importedMeta: null,
+          filesReady: true,
+          selected: null,
+          document: null,
+          status: 'idle',
+          error: null,
+          expanded: { $: true },
+        })
+        return
+      }
+      openImported(set, get, entry)
+      set({ filesReady: true })
+    } catch {
+      set({
+        importedMeta: null,
+        filesReady: true,
+        selected: null,
+        document: null,
+        status: 'error',
+        error: 'Could not load the saved file.',
+      })
+    }
+  },
+  importJsonFile: async (file) => {
+    const previous = { document: get().document, status: get().status, selected: get().selected }
+
+    let document: unknown
+    try {
+      const text = await file.text()
+      document = JSON.parse(text) as unknown
+    } catch {
+      set({ error: 'Invalid JSON file.' })
+      return
+    }
+
+    try {
+      await setImported({
+        displayName: file.name,
+        document,
+        updatedAt: Date.now(),
+      })
+    } catch {
+      set({
+        error: 'File too large to store in the browser.',
+        document: previous.document,
+        status: previous.status,
+        selected: previous.selected,
+      })
+      return
+    }
+
+    openImported(set, get, { displayName: file.name, document })
+  },
+  setOpen: (path, open) => {
+    const expanded = { ...get().expanded, [path]: open }
+    set({ expanded })
+    persistExpanded(get, expanded)
+  },
+  expandAll: () => {
+    const { document, status } = get()
+    if (status !== 'ready' || document == null) return
+    const expanded = Object.fromEntries(collectBranchPaths(document).map((path) => [path, true]))
+    set({ expanded })
+    persistExpanded(get, expanded)
+  },
+  collapseAll: () => {
+    const { document, status } = get()
+    if (status !== 'ready' || document == null) return
+    const expanded = Object.fromEntries(
+      collectBranchPaths(document).map((path) => [path, path === '$']),
+    )
+    set({ expanded })
+    persistExpanded(get, expanded)
+  },
+  expandSubtree: (path, value) => {
+    if (!isBranch(value)) return
+    const targets = new Set([...branchPathPrefixes(path), ...collectBranchPaths(value, path)])
+    const expanded = { ...get().expanded }
+    for (const key of targets) expanded[key] = true
+    set({ expanded })
+    persistExpanded(get, expanded)
+  },
+  collapseSubtree: (path, value) => {
+    if (!isBranch(value)) return
+    const expanded = { ...get().expanded }
+    for (const key of collectBranchPaths(value, path)) expanded[key] = false
+    set({ expanded })
+    persistExpanded(get, expanded)
+  },
+  setSearchDraft: (draft) => {
+    set({ searchDraft: draft })
+    persistSearchPrefs({ ...currentSearchPrefs(get), searchDraft: draft })
+  },
+  setSearchScope: (scope) => {
+    set({ searchScope: scope })
+    persistSearchPrefs({ ...currentSearchPrefs(get), searchScope: scope })
+  },
+  setSearchTypes: (types) => {
+    set({ searchTypes: types })
+    persistSearchPrefs({ ...currentSearchPrefs(get), searchTypes: types })
+  },
+  clearSearchDraft: () => {
+    set({ searchDraft: '', ...emptyMatchState })
+    persistSearchPrefs({ ...currentSearchPrefs(get), searchDraft: '' })
+  },
+  clearSearchScope: () => {
+    const scope: JsonSearchScope = 'both'
+    set({ searchScope: scope })
+    persistSearchPrefs({ ...currentSearchPrefs(get), searchScope: scope })
+    rerunSearchIfReady(get)
+  },
+  clearSearchTypes: () => {
+    set({ searchTypes: [] })
+    persistSearchPrefs({ ...currentSearchPrefs(get), searchTypes: [] })
+    rerunSearchIfReady(get)
+  },
+  runSearch: (query, scope, types) => {
+    const { document, status } = get()
+    const trimmed = query.trim()
+    if (!trimmed) {
+      get().clearSearch()
+      return
+    }
+    if (status !== 'ready' || document == null) return
+
+    const result = searchJson(document, trimmed, scope, types)
+    const expanded = { ...get().expanded }
+    for (const path of result.pathsToOpen) expanded[path] = true
+
+    const resolvedTypes = types.length === 0 ? [...ALL_JSON_SEARCH_TYPES] : [...types]
+
+    set({
+      searchDraft: trimmed,
+      searchQuery: trimmed,
+      searchScope: scope,
+      searchTypes: resolvedTypes,
+      matchPaths: result.matchPaths,
+      matchKeyAtPath: result.matchKeyAtPath,
+      matchValueAtPath: result.matchValueAtPath,
+      matchCount: result.matchCount,
+      expanded,
+    })
+    persistSearchPrefs({
+      searchDraft: trimmed,
+      searchScope: scope,
+      searchTypes: types.length === 0 ? [] : [...types],
+    })
+    persistExpanded(get, expanded)
+  },
+  clearSearch: () => {
+    const prefs = defaultSearchPrefs()
+    set({ ...prefs, ...emptyMatchState })
+    persistSearchPrefs(prefs)
+  },
+}))
