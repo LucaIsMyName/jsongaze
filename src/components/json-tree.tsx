@@ -182,7 +182,7 @@ export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
         className={cn(
           'overflow-x-auto',
           isMatch && 'rounded-md bg-muted/50',
-          active && 'ring-1 ring-primary/60',
+          active && 'bg-primary/10',
         )}
         onScroll={onRowScroll}
       >
