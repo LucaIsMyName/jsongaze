@@ -64,7 +64,7 @@ export default function App() {
     >
       {mobile ? (
         <header className="flex items-center border-b px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
-          <h1 className="text-sm font-medium">jsongaze</h1>
+          <h1 className="text-sm font-medium font-mono">jsongaze</h1>
         </header>
       ) : (
         <DesktopSidebar treesDisabled={treesDisabled} />

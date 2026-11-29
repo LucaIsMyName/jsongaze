@@ -1,4 +1,4 @@
-import { FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
+import { CurlyBraces, FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { JsonFileSelect } from '@/components/json-file-select'
 import { JsonSearchField, JsonSearchFilters } from '@/components/json-search-bar'
 import { SyntaxColorsToggle } from '@/components/syntax-colors-toggle'
@@ -18,8 +18,9 @@ export function DesktopSidebar({ treesDisabled }: { treesDisabled: boolean }) {
 
   return (
     <aside className="flex h-full w-72 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground">
-      <div className="border-b px-4 py-3">
-        <h1 className="text-sm font-medium">jsongaze</h1>
+      <div className="border-b px-4 py-3 flex gap-1 items-center">
+        <CurlyBraces className="size-3.5" />
+        <h1 className="text-sm font-medium font-mono">jsongaze</h1>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
         <section className="flex flex-col gap-2">
