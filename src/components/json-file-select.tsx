@@ -1,11 +1,14 @@
 import { useRef } from 'react'
+import { FolderOpenIcon } from 'lucide-react'
 import { useViewer } from '@/store'
 
 export function JsonFileSelect({
   variant = 'toolbar',
+  compact = false,
   onDone,
 }: {
   variant?: 'toolbar' | 'sheet'
+  compact?: boolean
   onDone?: () => void
 }) {
   const importedMeta = useViewer((state) => state.importedMeta)
@@ -41,8 +44,13 @@ export function JsonFileSelect({
           <button
             type="button"
             onClick={openPicker}
-            className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-input bg-background px-3 text-sm hover:bg-muted"
+            className={
+              compact
+                ? 'inline-flex h-8 w-full items-center justify-start gap-1.5 rounded-lg border border-input bg-background px-2.5 text-sm hover:bg-muted'
+                : 'inline-flex h-11 w-full items-center justify-center rounded-lg border border-input bg-background px-3 text-sm hover:bg-muted'
+            }
           >
+            {compact ? <FolderOpenIcon className="size-4" aria-hidden /> : null}
             Open JSON
           </button>
         </div>

@@ -72,16 +72,11 @@ export function MobileNav({ treesDisabled }: { treesDisabled: boolean }) {
               }}
             />
           </section>
-          <section className="flex flex-col gap-2 border-t pt-4">
+          <section className="flex flex-col gap-3 rounded-lg border bg-card p-3 text-card-foreground">
             <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
               Search
             </h2>
             <JsonSearchField disabled={treesDisabled} onCommit={() => setOpen(false)} />
-          </section>
-          <section className="flex flex-col gap-2 border-t pt-4">
-            <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-              Filters
-            </h2>
             <JsonSearchFilters disabled={treesDisabled} />
           </section>
           <section className="flex flex-col gap-2 border-t pt-4">

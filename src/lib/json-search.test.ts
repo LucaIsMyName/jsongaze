@@ -44,4 +44,10 @@ describe('searchJson', () => {
     expect(previewValue((document as { pair: unknown }).pair)).toBe('2 keys')
     expect(searchJson(document, '2 keys', 'value', ['object']).matchPaths['$.pair']).toBe(true)
   })
+
+  it('keeps the full string so a match past the first 80 characters counts', () => {
+    const long = `${'a'.repeat(80)}needle`
+    expect(previewValue(long)).toBe(JSON.stringify(long))
+    expect(searchJson({ long }, 'needle', 'value', []).matchValueAtPath['$.long']).toBe(true)
+  })
 })

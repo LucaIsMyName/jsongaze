@@ -130,27 +130,33 @@ export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
 
   if (!isBranch(value)) {
     return (
-      <div
-        className={cn(
-          'flex min-w-0 items-center gap-2 py-0.5 pl-5',
-          isMatch && 'rounded-md bg-muted/50',
-        )}
-      >
-        {name !== null && (
+      <div className={cn('overflow-x-auto', isMatch && 'rounded-md bg-muted/50')}>
+        <div
+          className={cn(
+            'flex w-max min-w-full items-center gap-2 py-0.5',
+            name === null && 'pl-5',
+          )}
+        >
+          {name !== null && (
+            <HighlightedText
+              text={name}
+              query={searchQuery}
+              active={Boolean(matchKeyAtPath[path])}
+              className={cn(
+                'sticky left-0 z-10 shrink-0 py-0.5 pr-2 pl-5',
+                isMatch ? 'bg-muted' : 'bg-background',
+                typeColor ?? 'text-foreground',
+              )}
+            />
+          )}
+          <JsonTypeIcon value={value} />
           <HighlightedText
-            text={name}
+            text={preview}
             query={searchQuery}
-            active={Boolean(matchKeyAtPath[path])}
-            className={cn('shrink-0', typeColor ?? 'text-foreground')}
+            active={Boolean(matchValueAtPath[path])}
+            className={cn('pr-2 whitespace-nowrap', typeColor ?? 'text-foreground')}
           />
-        )}
-        <JsonTypeIcon value={value} />
-        <HighlightedText
-          text={preview}
-          query={searchQuery}
-          active={Boolean(matchValueAtPath[path])}
-          className={cn('min-w-0 truncate', typeColor ?? 'text-foreground')}
-        />
+        </div>
       </div>
     )
   }
@@ -167,28 +173,40 @@ export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
         <BranchContextMenu path={path} value={value}>
           <CollapsibleTrigger
             className={cn(
-              'flex min-h-(--json-sticky-row-h) w-full min-w-0 items-center gap-1 rounded-md py-0.5 text-left hover:bg-muted',
+              'block min-h-(--json-sticky-row-h) w-full overflow-x-auto rounded-md py-0.5 text-left hover:bg-muted',
               isMatch && 'bg-muted/50',
             )}
           >
-            <ChevronRightIcon
-              className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')}
-            />
-            {name !== null && (
+            <span className="flex w-max min-w-full items-center gap-1">
+              <span
+                className={cn(
+                  'sticky left-0 z-10 flex shrink-0 items-center gap-1 py-0.5 pr-2',
+                  isMatch ? 'bg-muted' : 'bg-background',
+                )}
+              >
+                <ChevronRightIcon
+                  className={cn(
+                    'size-4 shrink-0 text-muted-foreground transition-transform',
+                    open && 'rotate-90',
+                  )}
+                />
+                {name !== null && (
+                  <HighlightedText
+                    text={name}
+                    query={searchQuery}
+                    active={Boolean(matchKeyAtPath[path])}
+                    className={cn('shrink-0', typeColor)}
+                  />
+                )}
+              </span>
+              <JsonTypeIcon value={value} />
               <HighlightedText
-                text={name}
+                text={preview}
                 query={searchQuery}
-                active={Boolean(matchKeyAtPath[path])}
-                className={cn('shrink-0', typeColor)}
+                active={Boolean(matchValueAtPath[path])}
+                className={cn('pr-2 whitespace-nowrap', typeColor ?? 'text-muted-foreground')}
               />
-            )}
-            <JsonTypeIcon value={value} />
-            <HighlightedText
-              text={preview}
-              query={searchQuery}
-              active={Boolean(matchValueAtPath[path])}
-              className={cn('truncate', typeColor ?? 'text-muted-foreground')}
-            />
+            </span>
           </CollapsibleTrigger>
         </BranchContextMenu>
       </div>

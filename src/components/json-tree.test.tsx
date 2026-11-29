@@ -19,6 +19,13 @@ describe('JsonNode', () => {
     expect(screen.getByText('4 items')).toBeTruthy()
   })
 
+  it('scrolls a long value behind a sticky key', () => {
+    const long = 'a'.repeat(90)
+    render(<JsonNode name={null} value={{ long }} path="$" />)
+    expect(screen.getByText(`"${long}"`)).toBeTruthy()
+    expect(screen.getByText('long').className).toContain('sticky')
+  })
+
   it('drops the string color when syntax colors are off', () => {
     const { container } = render(<JsonNode name={null} value={useViewer.getState().document} path="$" />)
     expect(container.querySelector('.text-json-string')).not.toBeNull()

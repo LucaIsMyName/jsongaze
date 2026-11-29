@@ -1,69 +1,88 @@
-import { FilterIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import {
+  FilterIcon,
+  KeyRoundIcon,
+  LayersIcon,
+  ListChecksIcon,
+  SearchIcon,
+  SlidersHorizontalIcon,
+  TextIcon,
+  XIcon,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   ALL_JSON_SEARCH_TYPES,
   type JsonSearchScope,
   type JsonSearchType,
-} from '@/lib/json-search'
-import { useViewer } from '@/store'
+} from "@/lib/json-search";
+import { useViewer } from "@/store";
 
-const SCOPE_OPTIONS: { value: JsonSearchScope; label: string }[] = [
-  { value: 'key', label: 'Keys' },
-  { value: 'value', label: 'Values' },
-  { value: 'both', label: 'Both' },
-]
+const SCOPE_OPTIONS: {
+  value: JsonSearchScope;
+  label: string;
+  icon: typeof KeyRoundIcon;
+}[] = [
+  { value: "key", label: "Keys", icon: KeyRoundIcon },
+  { value: "value", label: "Values", icon: TextIcon },
+  { value: "both", label: "Both", icon: LayersIcon },
+];
 
 const TYPE_LABELS: Record<JsonSearchType, string> = {
-  string: 'String',
-  number: 'Number',
-  boolean: 'Boolean',
-  null: 'Null',
-  array: 'Array',
-  object: 'Object',
-}
+  string: "String",
+  number: "Number",
+  boolean: "Boolean",
+  null: "Null",
+  array: "Array",
+  object: "Object",
+};
 
 function useJsonSearch() {
-  const searchDraft = useViewer((state) => state.searchDraft)
-  const searchScope = useViewer((state) => state.searchScope)
-  const searchTypes = useViewer((state) => state.searchTypes)
-  const searchQuery = useViewer((state) => state.searchQuery)
-  const matchCount = useViewer((state) => state.matchCount)
-  const setSearchDraft = useViewer((state) => state.setSearchDraft)
-  const setSearchScope = useViewer((state) => state.setSearchScope)
-  const setSearchTypes = useViewer((state) => state.setSearchTypes)
-  const clearSearchDraft = useViewer((state) => state.clearSearchDraft)
-  const clearSearchScope = useViewer((state) => state.clearSearchScope)
-  const clearSearchTypes = useViewer((state) => state.clearSearchTypes)
-  const runSearch = useViewer((state) => state.runSearch)
+  const searchDraft = useViewer((state) => state.searchDraft);
+  const searchScope = useViewer((state) => state.searchScope);
+  const searchTypes = useViewer((state) => state.searchTypes);
+  const searchQuery = useViewer((state) => state.searchQuery);
+  const matchCount = useViewer((state) => state.matchCount);
+  const setSearchDraft = useViewer((state) => state.setSearchDraft);
+  const setSearchScope = useViewer((state) => state.setSearchScope);
+  const setSearchTypes = useViewer((state) => state.setSearchTypes);
+  const clearSearchDraft = useViewer((state) => state.clearSearchDraft);
+  const clearSearchScope = useViewer((state) => state.clearSearchScope);
+  const clearSearchTypes = useViewer((state) => state.clearSearchTypes);
+  const runSearch = useViewer((state) => state.runSearch);
 
   const typesSummary =
-    searchTypes.length === 0 || searchTypes.length === ALL_JSON_SEARCH_TYPES.length
-      ? 'All types'
-      : `${searchTypes.length} types`
+    searchTypes.length === 0 ||
+    searchTypes.length === ALL_JSON_SEARCH_TYPES.length
+      ? "All types"
+      : `${searchTypes.length} types`;
 
   const commit = () => {
-    const trimmed = searchDraft.trim()
+    const trimmed = searchDraft.trim();
     if (!trimmed) {
-      clearSearchDraft()
-      return
+      clearSearchDraft();
+      return;
     }
-    runSearch(trimmed, searchScope, searchTypes)
-  }
+    runSearch(trimmed, searchScope, searchTypes);
+  };
 
   const toggleType = (type: JsonSearchType, checked: boolean) => {
-    const base = searchTypes.length === 0 ? [...ALL_JSON_SEARCH_TYPES] : searchTypes
+    const base =
+      searchTypes.length === 0 ? [...ALL_JSON_SEARCH_TYPES] : searchTypes;
     const next = checked
       ? base.includes(type)
         ? base
         : [...base, type]
-      : base.filter((t) => t !== type)
-    setSearchTypes(next.length === 0 ? [] : next)
-  }
+      : base.filter((t) => t !== type);
+    setSearchTypes(next.length === 0 ? [] : next);
+  };
 
   return {
     searchDraft,
@@ -80,7 +99,7 @@ function useJsonSearch() {
     commit,
     toggleType,
     typesSummary,
-  }
+  };
 }
 
 export function JsonSearchBar({ disabled }: { disabled: boolean }) {
@@ -99,7 +118,7 @@ export function JsonSearchBar({ disabled }: { disabled: boolean }) {
     commit,
     toggleType,
     typesSummary,
-  } = useJsonSearch()
+  } = useJsonSearch();
 
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -111,7 +130,7 @@ export function JsonSearchBar({ disabled }: { disabled: boolean }) {
           value={searchDraft}
           onChange={(e) => setSearchDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') commit()
+            if (e.key === "Enter") commit();
           }}
         />
         {searchDraft ? (
@@ -130,14 +149,23 @@ export function JsonSearchBar({ disabled }: { disabled: boolean }) {
       </div>
       <Popover>
         <PopoverTrigger asChild>
-          <Button type="button" variant="outline" size="sm" disabled={disabled} className="shrink-0 gap-1">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={disabled}
+            className="shrink-0 gap-1"
+          >
             <SlidersHorizontalIcon className="size-4" aria-hidden />
-            {SCOPE_OPTIONS.find((o) => o.value === searchScope)?.label ?? 'Both'}
+            {SCOPE_OPTIONS.find((o) => o.value === searchScope)?.label ??
+              "Both"}
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-44 p-3" align="start">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <p className="text-xs font-medium text-muted-foreground">Search in</p>
+            <p className="text-xs font-medium text-muted-foreground">
+              Search in
+            </p>
             <Button
               type="button"
               variant="ghost"
@@ -148,11 +176,20 @@ export function JsonSearchBar({ disabled }: { disabled: boolean }) {
               Clear
             </Button>
           </div>
-          <RadioGroup value={searchScope} onValueChange={(v) => setSearchScope(v as JsonSearchScope)}>
+          <RadioGroup
+            value={searchScope}
+            onValueChange={(v) => setSearchScope(v as JsonSearchScope)}
+          >
             {SCOPE_OPTIONS.map((option) => (
               <div key={option.value} className="flex items-center gap-2 py-1">
-                <RadioGroupItem value={option.value} id={`scope-${option.value}`} />
-                <Label htmlFor={`scope-${option.value}`} className="font-normal">
+                <RadioGroupItem
+                  value={option.value}
+                  id={`scope-${option.value}`}
+                />
+                <Label
+                  htmlFor={`scope-${option.value}`}
+                  className="font-normal"
+                >
                   {option.label}
                 </Label>
               </div>
@@ -162,14 +199,22 @@ export function JsonSearchBar({ disabled }: { disabled: boolean }) {
       </Popover>
       <Popover>
         <PopoverTrigger asChild>
-          <Button type="button" variant="outline" size="sm" disabled={disabled} className="shrink-0 gap-1">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={disabled}
+            className="shrink-0 gap-1"
+          >
             <FilterIcon className="size-4" aria-hidden />
             {typesSummary}
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-52 p-3" align="start">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <p className="text-xs font-medium text-muted-foreground">Value types</p>
+            <p className="text-xs font-medium text-muted-foreground">
+              Value types
+            </p>
             <div className="flex gap-1">
               <Button
                 type="button"
@@ -196,8 +241,12 @@ export function JsonSearchBar({ disabled }: { disabled: boolean }) {
               <div key={type} className="flex items-center gap-2 py-0.5">
                 <Checkbox
                   id={`type-${type}`}
-                  checked={searchTypes.length === 0 || searchTypes.includes(type)}
-                  onCheckedChange={(checked) => toggleType(type, checked === true)}
+                  checked={
+                    searchTypes.length === 0 || searchTypes.includes(type)
+                  }
+                  onCheckedChange={(checked) =>
+                    toggleType(type, checked === true)
+                  }
                 />
                 <Label htmlFor={`type-${type}`} className="font-normal">
                   {TYPE_LABELS[type]}
@@ -205,45 +254,59 @@ export function JsonSearchBar({ disabled }: { disabled: boolean }) {
               </div>
             ))}
           </div>
-          <p className="mt-2 text-[11px] text-muted-foreground">Empty selection = all types. Applies on Enter.</p>
+          <p className="mt-2 text-[11px] text-muted-foreground">
+            Empty selection = all types. Applies on Enter.
+          </p>
         </PopoverContent>
       </Popover>
       {searchQuery ? (
         <span className="shrink-0 text-xs text-muted-foreground">
-          {matchCount} {matchCount === 1 ? 'match' : 'matches'}
+          {matchCount} {matchCount === 1 ? "match" : "matches"}
         </span>
       ) : null}
     </div>
-  )
+  );
 }
 
 export function JsonSearchField({
   disabled,
   onCommit,
+  compact = false,
 }: {
-  disabled: boolean
-  onCommit?: () => void
+  disabled: boolean;
+  onCommit?: () => void;
+  compact?: boolean;
 }) {
-  const { searchDraft, searchQuery, matchCount, setSearchDraft, clearSearchDraft, commit } =
-    useJsonSearch()
+  const {
+    searchDraft,
+    searchQuery,
+    matchCount,
+    setSearchDraft,
+    clearSearchDraft,
+    commit,
+  } = useJsonSearch();
 
   const submit = () => {
-    commit()
-    onCommit?.()
-  }
+    commit();
+    onCommit?.();
+  };
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex gap-2">
+      <div className="flex">
         <div className="relative min-w-0 flex-1">
           <Input
-            className="h-11 pr-10"
+            className={
+              compact
+                ? "h-8 pr-8 rounded-tr-none rounded-br-none"
+                : "h-11 pr-10 rounded-tr-none rounded-br-none"
+            }
             placeholder="Search JSON…"
             disabled={disabled}
             value={searchDraft}
             onChange={(event) => setSearchDraft(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') submit()
+              if (event.key === "Enter") submit();
             }}
           />
           {searchDraft ? (
@@ -252,7 +315,7 @@ export function JsonSearchField({
               variant="ghost"
               size="icon-sm"
               disabled={disabled}
-              className="absolute top-1/2 right-1.5 size-8 -translate-y-1/2"
+              className="absolute top-1/2 right-1.5 size-8 -translate-y-1/2 "
               aria-label="Clear search"
               onClick={() => clearSearchDraft()}
             >
@@ -260,20 +323,36 @@ export function JsonSearchField({
             </Button>
           ) : null}
         </div>
-        <Button type="button" className="h-11 px-4" disabled={disabled} onClick={submit}>
+        <Button
+          type="button"
+          className={
+            compact
+              ? "h-8 justify-start rounded-tl-none rounded-bl-none"
+              : "h-11 px-4 rounded-tl-none rounded-bl-none"
+          }
+          disabled={disabled}
+          onClick={submit}
+        >
+          {compact ? <SearchIcon aria-hidden /> : null}
           Search
         </Button>
       </div>
       {searchQuery ? (
         <p className="text-xs text-muted-foreground">
-          {matchCount} {matchCount === 1 ? 'match' : 'matches'}
+          {matchCount} {matchCount === 1 ? "match" : "matches"}
         </p>
       ) : null}
     </div>
-  )
+  );
 }
 
-export function JsonSearchFilters({ disabled }: { disabled: boolean }) {
+export function JsonSearchFilters({
+  disabled,
+  compact = false,
+}: {
+  disabled: boolean;
+  compact?: boolean;
+}) {
   const {
     searchScope,
     searchTypes,
@@ -282,30 +361,43 @@ export function JsonSearchFilters({ disabled }: { disabled: boolean }) {
     clearSearchScope,
     clearSearchTypes,
     toggleType,
-  } = useJsonSearch()
+  } = useJsonSearch();
 
   return (
-    <div className={disabled ? 'pointer-events-none opacity-50' : undefined}>
+    <div className={disabled ? "pointer-events-none opacity-50" : undefined}>
       <div className="mb-4">
         <div className="mb-1 flex items-center justify-between gap-2">
           <p className="text-sm font-medium">Search in</p>
-          <Button type="button" variant="ghost" size="sm" className="h-8 px-2" onClick={() => clearSearchScope()}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 justify-start px-2"
+            onClick={() => clearSearchScope()}
+          >
+            {compact ? <XIcon aria-hidden /> : null}
             Clear
           </Button>
         </div>
-        <RadioGroup
-          value={searchScope}
-          onValueChange={(value) => setSearchScope(value as JsonSearchScope)}
-        >
-          {SCOPE_OPTIONS.map((option) => (
-            <div key={option.value} className="flex items-center gap-3 py-1.5">
-              <RadioGroupItem value={option.value} id={`sheet-scope-${option.value}`} />
-              <Label htmlFor={`sheet-scope-${option.value}`} className="font-normal">
+        <div className="grid grid-cols-3 gap-1" role="group" aria-label="Search in">
+          {SCOPE_OPTIONS.map((option) => {
+            const Icon = option.icon;
+            const selected = searchScope === option.value;
+            return (
+              <Button
+                key={option.value}
+                type="button"
+                variant={selected ? "default" : "outline"}
+                aria-pressed={selected}
+                className={compact ? "h-8 justify-start" : "h-11"}
+                onClick={() => setSearchScope(option.value)}
+              >
+                {compact ? <Icon aria-hidden /> : null}
                 {option.label}
-              </Label>
-            </div>
-          ))}
-        </RadioGroup>
+              </Button>
+            );
+          })}
+        </div>
       </div>
       <div>
         <div className="mb-1 flex items-center justify-between gap-2">
@@ -315,18 +407,20 @@ export function JsonSearchFilters({ disabled }: { disabled: boolean }) {
               type="button"
               variant="ghost"
               size="sm"
-              className="h-8 px-2"
+              className="h-8 justify-start px-2"
               onClick={() => setSearchTypes([...ALL_JSON_SEARCH_TYPES])}
             >
+              {compact ? <ListChecksIcon aria-hidden /> : null}
               All
             </Button>
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              className="h-8 px-2"
+              className="h-8 justify-start px-2"
               onClick={() => clearSearchTypes()}
             >
+              {compact ? <XIcon aria-hidden /> : null}
               Clear
             </Button>
           </div>
@@ -337,7 +431,9 @@ export function JsonSearchFilters({ disabled }: { disabled: boolean }) {
               <Checkbox
                 id={`sheet-type-${type}`}
                 checked={searchTypes.length === 0 || searchTypes.includes(type)}
-                onCheckedChange={(checked) => toggleType(type, checked === true)}
+                onCheckedChange={(checked) =>
+                  toggleType(type, checked === true)
+                }
               />
               <Label htmlFor={`sheet-type-${type}`} className="font-normal">
                 {TYPE_LABELS[type]}
@@ -345,8 +441,10 @@ export function JsonSearchFilters({ disabled }: { disabled: boolean }) {
             </div>
           ))}
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">Applies when you search.</p>
+        <p className="mt-2 text-xs text-muted-foreground">
+          Applies when you search.
+        </p>
       </div>
     </div>
-  )
+  );
 }

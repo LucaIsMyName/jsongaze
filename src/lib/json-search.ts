@@ -39,10 +39,7 @@ export function previewValue(value: unknown): string {
     const count = Object.keys(value).length
     return `${count} ${count === 1 ? 'key' : 'keys'}`
   }
-  if (typeof value === 'string') {
-    const shown = value.length > 80 ? `${value.slice(0, 80)}…` : value
-    return JSON.stringify(shown)
-  }
+  if (typeof value === 'string') return JSON.stringify(value)
   return String(value)
 }
 

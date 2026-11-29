@@ -1,3 +1,4 @@
+import { FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { JsonFileSelect } from '@/components/json-file-select'
 import { JsonSearchField, JsonSearchFilters } from '@/components/json-search-bar'
 import { SyntaxColorsToggle } from '@/components/syntax-colors-toggle'
@@ -23,33 +24,32 @@ export function DesktopSidebar({ treesDisabled }: { treesDisabled: boolean }) {
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
         <section className="flex flex-col gap-2">
           <SectionTitle>Open JSON</SectionTitle>
-          <JsonFileSelect variant="sheet" />
+          <JsonFileSelect variant="sheet" compact />
         </section>
-        <section className="flex flex-col gap-2 border-t pt-4">
+        <section className="flex flex-col gap-3 rounded-lg border bg-card p-3 text-card-foreground">
           <SectionTitle>Search</SectionTitle>
-          <JsonSearchField disabled={treesDisabled} />
-        </section>
-        <section className="flex flex-col gap-2 border-t pt-4">
-          <SectionTitle>Filters</SectionTitle>
-          <JsonSearchFilters disabled={treesDisabled} />
+          <JsonSearchField compact disabled={treesDisabled} />
+          <JsonSearchFilters compact disabled={treesDisabled} />
         </section>
         <section className="flex flex-col gap-2 border-t pt-4">
           <Button
             type="button"
             variant="outline"
-            className="h-11 w-full"
+            className="h-8 w-full justify-start"
             disabled={treesDisabled}
             onClick={expandAll}
           >
+            <UnfoldVerticalIcon aria-hidden />
             Open all trees
           </Button>
           <Button
             type="button"
             variant="outline"
-            className="h-11 w-full"
+            className="h-8 w-full justify-start"
             disabled={treesDisabled}
             onClick={collapseAll}
           >
+            <FoldVerticalIcon aria-hidden />
             Close all trees
           </Button>
         </section>
