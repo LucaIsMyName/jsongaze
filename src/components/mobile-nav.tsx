@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ChevronUpIcon, XIcon } from 'lucide-react'
+import { DownloadJsonButton } from '@/components/download-json-button'
 import { JsonFileSelect } from '@/components/json-file-select'
 import { JsonSearchField, JsonSearchFilters } from '@/components/json-search-bar'
 import { SyntaxColorsToggle } from '@/components/syntax-colors-toggle'
@@ -98,6 +99,11 @@ export function MobileNav({ treesDisabled }: { treesDisabled: boolean }) {
             >
               Close all trees
             </Button>
+            <DownloadJsonButton
+              disabled={treesDisabled}
+              className="h-11"
+              onDone={() => setOpen(false)}
+            />
           </section>
           <section className="flex flex-col gap-3 border-t pt-4">
             <SyntaxColorsToggle id="mobile-syntax-colors" />

@@ -1,4 +1,5 @@
 import { CurlyBraces, FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
+import { DownloadJsonButton } from '@/components/download-json-button'
 import { JsonFileSelect } from '@/components/json-file-select'
 import { JsonSearchField, JsonSearchFilters } from '@/components/json-search-bar'
 import { SyntaxColorsToggle } from '@/components/syntax-colors-toggle'
@@ -53,6 +54,7 @@ export function DesktopSidebar({ treesDisabled }: { treesDisabled: boolean }) {
             <FoldVerticalIcon aria-hidden />
             Close all trees
           </Button>
+          <DownloadJsonButton disabled={treesDisabled} className="h-8 justify-start" />
         </section>
       </div>
       <div className="flex flex-col gap-3 border-t px-4 py-3">
