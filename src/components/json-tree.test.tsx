@@ -1,5 +1,5 @@
-import { act, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import searchFile from '../../testfile/search.json?raw'
 import types from '../../testfile/types.json?raw'
 import { JsonNode } from './json-tree'
@@ -94,4 +94,48 @@ describe('JsonNode', () => {
     expect(screen.queryByText('dozen')).toBeNull()
     expect(screen.queryByText('label')).toBeNull()
   })
+
+  it('copies a leaf value as JSON', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+    useViewer.getState().clearSearch()
+    render(<JsonNode name={null} value={useViewer.getState().document} path="" />)
+
+    await act(async () => {
+      fireEvent.click(copyButtonFor('count'))
+    })
+
+    expect(writeText).toHaveBeenCalledWith('3')
+  })
+
+  it('copies a branch subtree without collapsing it', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+    useViewer.getState().clearSearch()
+    useViewer.getState().setOpen('/mixed', true)
+    render(<JsonNode name={null} value={useViewer.getState().document} path="" />)
+    expect(screen.getByText('"a"')).toBeTruthy()
+
+    await act(async () => {
+      fireEvent.click(copyButtonFor('mixed'))
+    })
+
+    expect(writeText).toHaveBeenCalledWith(JSON.stringify([1, 'a', false, null], null, 2))
+    expect(screen.getByText('"a"')).toBeTruthy()
+    expect(useViewer.getState().expanded['/mixed']).toBe(true)
+  })
 })
+
+function copyButtonFor(label: string) {
+  const row = screen.getByText(label).closest('.group')
+  if (!(row instanceof HTMLElement)) throw new Error(`missing row for ${label}`)
+  const button = row.querySelector<HTMLButtonElement>('[aria-label="Copy JSON"]')
+  if (!button) throw new Error(`missing copy button for ${label}`)
+  return button
+}

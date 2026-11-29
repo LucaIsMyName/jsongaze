@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState, type ReactNode, type UIEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type UIEvent } from 'react'
 import {
   BinaryIcon,
   BracesIcon,
   BracketsIcon,
+  CheckIcon,
   ChevronRightIcon,
   CircleSlashIcon,
+  CopyIcon,
   HashIcon,
   QuoteIcon,
   ToggleLeftIcon,
 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
   ContextMenu,
@@ -80,7 +83,7 @@ function JsonTypeIcon({ value }: { value: unknown }) {
 function stickyCluster(isMatch: boolean) {
   return cn(
     'sticky left-0 z-10 flex shrink-0 items-center bg-background',
-    isMatch && 'bg-muted',
+    isMatch && 'bg-bacground',
   )
 }
 
@@ -116,6 +119,46 @@ function childEntries(parent: string, value: Record<string, unknown> | unknown[]
     path: childPath(parent, key),
     value: value[key],
   }))
+}
+
+function jsonCopyText(value: unknown) {
+  return isBranch(value) ? JSON.stringify(value, null, 2) : JSON.stringify(value)
+}
+
+function CopyJsonButton({ value }: { value: unknown }) {
+  const [copied, setCopied] = useState(false)
+  const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (resetTimer.current !== null) clearTimeout(resetTimer.current)
+    }
+  }, [])
+
+  const onClick = (event: MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
+    const text = jsonCopyText(value)
+    if (text === undefined) return
+    void navigator.clipboard.writeText(text).then(() => {
+      setCopied(true)
+      if (resetTimer.current !== null) clearTimeout(resetTimer.current)
+      resetTimer.current = setTimeout(() => setCopied(false), 1500)
+    }, () => {})
+  }
+
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-xs"
+      aria-label="Copy JSON"
+      className="shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+      onClick={onClick}
+    >
+      {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
+    </Button>
+  )
 }
 
 function useMatchRow(path: string) {
@@ -180,32 +223,34 @@ export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
         ref={ref}
         data-match-active={active || undefined}
         className={cn(
-          'overflow-x-auto',
+          'group flex min-w-0 items-center',
           isMatch && 'rounded-md bg-muted/50',
           active && 'bg-primary/10',
         )}
-        onScroll={onRowScroll}
       >
-        <div className="flex w-max min-w-full items-center py-0.5">
-          <span className={cn(stickyCluster(isMatch), 'gap-2 py-0.5 pr-2 pl-5')}>
-            {name !== null && (
-              <HighlightedText
-                text={name}
-                query={searchQuery}
-                active={Boolean(matchKeyAtPath[path])}
-                className={typeColor ?? 'text-foreground'}
-              />
-            )}
-            <JsonTypeIcon value={value} />
-            {fade}
-          </span>
-          <HighlightedText
-            text={preview}
-            query={searchQuery}
-            active={Boolean(matchValueAtPath[path])}
-            className={cn('pr-2 whitespace-nowrap', typeColor ?? 'text-foreground')}
-          />
+        <div className="min-w-0 flex-1 overflow-x-auto" onScroll={onRowScroll}>
+          <div className="flex w-max min-w-full items-center py-0.5">
+            <span className={cn(stickyCluster(isMatch), 'gap-2 py-0.5 pr-2 pl-5')}>
+              {name !== null && (
+                <HighlightedText
+                  text={name}
+                  query={searchQuery}
+                  active={Boolean(matchKeyAtPath[path])}
+                  className={typeColor ?? 'text-foreground'}
+                />
+              )}
+              <JsonTypeIcon value={value} />
+              {fade}
+            </span>
+            <HighlightedText
+              text={preview}
+              query={searchQuery}
+              active={Boolean(matchValueAtPath[path])}
+              className={cn('pr-2 whitespace-nowrap', typeColor ?? 'text-foreground')}
+            />
+          </div>
         </div>
+        <CopyJsonButton value={value} />
       </div>
     )
   }
@@ -216,7 +261,7 @@ export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
         ref={ref}
         data-match-active={active || undefined}
         className={cn(
-          'sticky border-b border-border/60 bg-background/95 backdrop-blur-sm',
+          'group sticky flex min-w-0 items-center border-b border-border/60 bg-background/95 backdrop-blur-sm',
           active && '',
         )}
         style={{
@@ -224,42 +269,45 @@ export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
           zIndex: 10 + MAX_STICKY_DEPTH - stickyDepth,
         }}
       >
-        <BranchContextMenu path={path} value={value}>
-          <CollapsibleTrigger
-            className={cn(
-              'block min-h-(--json-sticky-row-h) w-full overflow-x-auto rounded-md py-0.5 text-left',
-              isMatch && 'bg-muted/50',
-            )}
-            onScroll={onRowScroll}
-          >
-            <span className="flex w-max min-w-full items-center">
-              <span className={cn(stickyCluster(isMatch), 'gap-1 py-0.5 pr-2')}>
-                <ChevronRightIcon
-                  className={cn(
-                    'size-4 shrink-0 text-muted-foreground transition-transform',
-                    open && 'rotate-90',
-                  )}
-                />
-                {name !== null && (
-                  <HighlightedText
-                    text={name}
-                    query={searchQuery}
-                    active={Boolean(matchKeyAtPath[path])}
-                    className={cn('shrink-0', typeColor)}
+        <div className="min-w-0 flex-1">
+          <BranchContextMenu path={path} value={value}>
+            <CollapsibleTrigger
+              className={cn(
+                'block min-h-(--json-sticky-row-h) w-full overflow-x-auto rounded-md py-0.5 text-left',
+                isMatch && 'bg-muted/50',
+              )}
+              onScroll={onRowScroll}
+            >
+              <span className="flex w-max min-w-full items-center">
+                <span className={cn(stickyCluster(isMatch), 'gap-1 py-0.5 pr-2')}>
+                  <ChevronRightIcon
+                    className={cn(
+                      'size-4 shrink-0 text-muted-foreground transition-transform',
+                      open && 'rotate-90',
+                    )}
                   />
-                )}
-                <JsonTypeIcon value={value} />
-                {fade}
+                  {name !== null && (
+                    <HighlightedText
+                      text={name}
+                      query={searchQuery}
+                      active={Boolean(matchKeyAtPath[path])}
+                      className={cn('shrink-0', typeColor)}
+                    />
+                  )}
+                  <JsonTypeIcon value={value} />
+                  {fade}
+                </span>
+                <HighlightedText
+                  text={preview}
+                  query={searchQuery}
+                  active={Boolean(matchValueAtPath[path])}
+                  className={cn('pr-2 whitespace-nowrap', typeColor ?? 'text-muted-foreground')}
+                />
               </span>
-              <HighlightedText
-                text={preview}
-                query={searchQuery}
-                active={Boolean(matchValueAtPath[path])}
-                className={cn('pr-2 whitespace-nowrap', typeColor ?? 'text-muted-foreground')}
-              />
-            </span>
-          </CollapsibleTrigger>
-        </BranchContextMenu>
+            </CollapsibleTrigger>
+          </BranchContextMenu>
+        </div>
+        <CopyJsonButton value={value} />
       </div>
       <CollapsibleContent>
         {open && (
