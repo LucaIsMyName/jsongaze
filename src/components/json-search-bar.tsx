@@ -140,7 +140,7 @@ export function JsonSearchBar({ disabled }: { disabled: boolean }) {
             variant="ghost"
             size="icon-sm"
             disabled={disabled}
-            className="absolute top-1/2 right-1 size-6 -translate-y-1/2"
+            className="absolute top-1/2 right-1 size-6 !-translate-y-1/2"
             aria-label="Clear search"
             onClick={() => clearSearchDraft()}
           >
@@ -316,7 +316,7 @@ export function JsonSearchField({
               variant="ghost"
               size="icon-sm"
               disabled={disabled}
-              className="absolute top-1/2 right-1.5 size-8 -translate-y-1/2 "
+              className="absolute top-1/2 right-1.5 size-8 !-translate-y-1/2"
               aria-label="Clear search"
               onClick={() => clearSearchDraft()}
             >
