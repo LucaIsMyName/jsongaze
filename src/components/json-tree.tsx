@@ -155,7 +155,7 @@ export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
         onScroll={onRowScroll}
       >
         <div className="flex w-max min-w-full items-center py-0.5">
-          <span className={cn(stickyCluster(isMatch), 'gap-2 py-0.5 pl-5')}>
+          <span className={cn(stickyCluster(isMatch), 'gap-2 py-0.5 pr-2 pl-5')}>
             {name !== null && (
               <HighlightedText
                 text={name}
@@ -190,13 +190,13 @@ export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
         <BranchContextMenu path={path} value={value}>
           <CollapsibleTrigger
             className={cn(
-              'block min-h-(--json-sticky-row-h) w-full overflow-x-auto rounded-md py-0.5 text-left hover:bg-muted',
+              'block min-h-(--json-sticky-row-h) w-full overflow-x-auto rounded-md py-0.5 text-left',
               isMatch && 'bg-muted/50',
             )}
             onScroll={onRowScroll}
           >
             <span className="flex w-max min-w-full items-center">
-              <span className={cn(stickyCluster(isMatch), 'gap-1 py-0.5')}>
+              <span className={cn(stickyCluster(isMatch), 'gap-1 py-0.5 pr-2')}>
                 <ChevronRightIcon
                   className={cn(
                     'size-4 shrink-0 text-muted-foreground transition-transform',
