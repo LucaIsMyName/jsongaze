@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { getImported, setImported } from '@/lib/imported-json-db'
+import { parseJsonDocument } from '@/lib/parse-json'
 import {
   ALL_JSON_SEARCH_TYPES,
   branchPathPrefixes,
@@ -271,7 +272,7 @@ export const useViewer = create<ViewerState>((set, get) => ({
     let document: unknown
     try {
       const text = await file.text()
-      document = JSON.parse(text) as unknown
+      document = parseJsonDocument(text)
     } catch {
       set({ error: 'Invalid JSON file.' })
       return
