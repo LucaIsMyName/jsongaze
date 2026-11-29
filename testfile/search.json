@@ -1,0 +1,15 @@
+{
+  "apple": 1,
+  "label": "APPLE pie",
+  "dozen": 12,
+  "title": "12 monkeys",
+  "pair": {
+    "left": true,
+    "right": false
+  },
+  "items": [
+    {
+      "name": "apple"
+    }
+  ]
+}

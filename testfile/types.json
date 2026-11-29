@@ -1,0 +1,9 @@
+{
+  "name": "hello",
+  "count": 3,
+  "ok": true,
+  "empty": null,
+  "list": [],
+  "bag": {},
+  "mixed": [1, "a", false, null]
+}

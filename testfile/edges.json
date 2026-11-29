@@ -1,0 +1,11 @@
+{
+  "": "empty key",
+  "a.b": "dotted key",
+  "blank": "",
+  "long": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "greeting": "café 👋",
+  "quote": "say \"hi\"",
+  "zero": 0,
+  "negative": -2,
+  "decimal": 1.5
+}
