@@ -26,6 +26,7 @@ type SavedViewer = {
   searchDraft?: string
   searchScope?: JsonSearchScope
   searchTypes?: JsonSearchType[]
+  syntaxHighlight?: boolean
 }
 
 export type ImportedMeta = { displayName: string }
@@ -46,6 +47,7 @@ type ViewerState = {
   matchKeyAtPath: Record<string, true>
   matchValueAtPath: Record<string, true>
   matchCount: number
+  syntaxHighlight: boolean
   loadFiles: () => Promise<void>
   importJsonFile: (file: File) => Promise<void>
   setOpen: (path: string, open: boolean) => void
@@ -61,6 +63,7 @@ type ViewerState = {
   clearSearchTypes: () => void
   runSearch: (query: string, scope: JsonSearchScope, types: JsonSearchType[]) => void
   clearSearch: () => void
+  setSyntaxHighlight: (on: boolean) => void
 }
 
 const emptyMatchState = {
@@ -134,6 +137,7 @@ function readSaved(): SavedViewer {
       searchDraft: typeof parsed.searchDraft === 'string' ? parsed.searchDraft : undefined,
       searchScope: parsed.searchScope,
       searchTypes: parsed.searchTypes,
+      syntaxHighlight: typeof parsed.syntaxHighlight === 'boolean' ? parsed.syntaxHighlight : undefined,
     }
   } catch {
     return { selected: null, expandedByFile: {} }
@@ -214,6 +218,7 @@ export const useViewer = create<ViewerState>((set, get) => ({
   searchDraft: bootPrefs.searchDraft,
   searchScope: bootPrefs.searchScope,
   searchTypes: bootPrefs.searchTypes,
+  syntaxHighlight: readSaved().syntaxHighlight !== false,
   ...emptyMatchState,
   loadFiles: async () => {
     try {
@@ -375,5 +380,10 @@ export const useViewer = create<ViewerState>((set, get) => ({
     const prefs = defaultSearchPrefs()
     set({ ...prefs, ...emptyMatchState })
     persistSearchPrefs(prefs)
+  },
+  setSyntaxHighlight: (on) => {
+    const saved = readSaved()
+    writeSaved({ ...saved, syntaxHighlight: on })
+    set({ syntaxHighlight: on })
   },
 }))

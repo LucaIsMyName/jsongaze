@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import { JsonFileSelect } from '@/components/json-file-select'
+import { DesktopSidebar } from '@/components/desktop-sidebar'
 import { MobileNav } from '@/components/mobile-nav'
-import { JsonSearchBar } from '@/components/json-search-bar'
 import { JsonNode } from '@/components/json-tree'
 import { useMediaQuery } from '@/lib/use-media-query'
 import { useViewer } from '@/store'
@@ -18,8 +17,6 @@ export default function App() {
   const document = useViewer((state) => state.document)
   const loadFiles = useViewer((state) => state.loadFiles)
   const importJsonFile = useViewer((state) => state.importJsonFile)
-  const expandAll = useViewer((state) => state.expandAll)
-  const collapseAll = useViewer((state) => state.collapseAll)
   const [dragDepth, setDragDepth] = useState(0)
   const mobile = useMediaQuery('(max-width: 767px)')
   const treesDisabled = status !== 'ready' || document == null
@@ -59,7 +56,7 @@ export default function App() {
 
   return (
     <div
-      className="relative flex h-svh flex-col bg-background font-sans text-foreground"
+      className={`relative flex h-svh bg-background font-sans text-foreground ${mobile ? 'flex-col' : 'flex-row'}`}
       onDragEnter={onDragEnter}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
@@ -70,29 +67,7 @@ export default function App() {
           <h1 className="text-sm font-medium">jsongaze</h1>
         </header>
       ) : (
-        <header className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
-          <h1 className="text-sm font-medium">jsongaze</h1>
-          <JsonFileSelect />
-          <JsonSearchBar disabled={treesDisabled} />
-          <div className="ml-auto flex gap-2">
-            <button
-              type="button"
-              disabled={treesDisabled}
-              onClick={expandAll}
-              className="inline-flex items-center justify-center rounded-md border border-input bg-background px-3 py-1.5 text-sm hover:bg-muted disabled:pointer-events-none disabled:opacity-50"
-            >
-              Open all trees
-            </button>
-            <button
-              type="button"
-              disabled={treesDisabled}
-              onClick={collapseAll}
-              className="inline-flex items-center justify-center rounded-md border border-input bg-background px-3 py-1.5 text-sm hover:bg-muted disabled:pointer-events-none disabled:opacity-50"
-            >
-              Close all trees
-            </button>
-          </div>
-        </header>
+        <DesktopSidebar treesDisabled={treesDisabled} />
       )}
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="p-4 font-mono text-sm">

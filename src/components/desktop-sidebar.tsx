@@ -1,0 +1,61 @@
+import { JsonFileSelect } from '@/components/json-file-select'
+import { JsonSearchField, JsonSearchFilters } from '@/components/json-search-bar'
+import { SyntaxColorsToggle } from '@/components/syntax-colors-toggle'
+import { Button } from '@/components/ui/button'
+import { useViewer } from '@/store'
+
+function SectionTitle({ children }: { children: string }) {
+  return (
+    <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{children}</h2>
+  )
+}
+
+export function DesktopSidebar({ treesDisabled }: { treesDisabled: boolean }) {
+  const expandAll = useViewer((state) => state.expandAll)
+  const collapseAll = useViewer((state) => state.collapseAll)
+
+  return (
+    <aside className="flex h-full w-72 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground">
+      <div className="border-b px-4 py-3">
+        <h1 className="text-sm font-medium">jsongaze</h1>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
+        <section className="flex flex-col gap-2">
+          <SectionTitle>Open JSON</SectionTitle>
+          <JsonFileSelect variant="sheet" />
+        </section>
+        <section className="flex flex-col gap-2 border-t pt-4">
+          <SectionTitle>Search</SectionTitle>
+          <JsonSearchField disabled={treesDisabled} />
+        </section>
+        <section className="flex flex-col gap-2 border-t pt-4">
+          <SectionTitle>Filters</SectionTitle>
+          <JsonSearchFilters disabled={treesDisabled} />
+        </section>
+        <section className="flex flex-col gap-2 border-t pt-4">
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 w-full"
+            disabled={treesDisabled}
+            onClick={expandAll}
+          >
+            Open all trees
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 w-full"
+            disabled={treesDisabled}
+            onClick={collapseAll}
+          >
+            Close all trees
+          </Button>
+        </section>
+      </div>
+      <div className="border-t px-4 py-3">
+        <SyntaxColorsToggle id="desktop-syntax-colors" />
+      </div>
+    </aside>
+  )
+}

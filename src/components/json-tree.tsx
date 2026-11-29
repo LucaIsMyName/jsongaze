@@ -40,6 +40,16 @@ function typeLabel(value: unknown) {
   return typeof value
 }
 
+function typeColorClass(value: unknown) {
+  if (value === null) return 'text-json-null'
+  if (Array.isArray(value)) return 'text-json-array'
+  if (typeof value === 'object') return 'text-json-object'
+  if (typeof value === 'string') return 'text-json-string'
+  if (typeof value === 'number') return 'text-json-number'
+  if (typeof value === 'boolean') return 'text-json-boolean'
+  return 'text-foreground'
+}
+
 function JsonTypeIcon({ value }: { value: unknown }) {
   const label = typeLabel(value)
   const className = 'size-3.5 shrink-0 text-muted-foreground'
@@ -112,6 +122,8 @@ export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
   const matchPaths = useViewer((state) => state.matchPaths)
   const matchKeyAtPath = useViewer((state) => state.matchKeyAtPath)
   const matchValueAtPath = useViewer((state) => state.matchValueAtPath)
+  const syntaxHighlight = useViewer((state) => state.syntaxHighlight)
+  const typeColor = syntaxHighlight ? typeColorClass(value) : null
   const stickyDepth = Math.min(depth, MAX_STICKY_DEPTH)
   const isMatch = Boolean(matchPaths[path])
   const preview = previewValue(value)
@@ -129,7 +141,7 @@ export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
             text={name}
             query={searchQuery}
             active={Boolean(matchKeyAtPath[path])}
-            className="shrink-0 text-foreground"
+            className={cn('shrink-0', typeColor ?? 'text-foreground')}
           />
         )}
         <JsonTypeIcon value={value} />
@@ -137,7 +149,7 @@ export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
           text={preview}
           query={searchQuery}
           active={Boolean(matchValueAtPath[path])}
-          className="min-w-0 truncate text-foreground"
+          className={cn('min-w-0 truncate', typeColor ?? 'text-foreground')}
         />
       </div>
     )
@@ -167,7 +179,7 @@ export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
                 text={name}
                 query={searchQuery}
                 active={Boolean(matchKeyAtPath[path])}
-                className="shrink-0"
+                className={cn('shrink-0', typeColor)}
               />
             )}
             <JsonTypeIcon value={value} />
@@ -175,7 +187,7 @@ export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
               text={preview}
               query={searchQuery}
               active={Boolean(matchValueAtPath[path])}
-              className="truncate text-muted-foreground"
+              className={cn('truncate', typeColor ?? 'text-muted-foreground')}
             />
           </CollapsibleTrigger>
         </BranchContextMenu>
