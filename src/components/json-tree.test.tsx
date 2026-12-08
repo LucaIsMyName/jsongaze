@@ -2,8 +2,9 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import searchFile from '../../testfile/search.json?raw'
 import types from '../../testfile/types.json?raw'
-import { JsonNode } from './json-tree'
+import { FALLBACK_WINDOW } from '@/lib/visible-rows'
 import { useViewer } from '@/store'
+import { JsonNode } from './json-tree'
 
 describe('JsonNode', () => {
   beforeEach(async () => {
@@ -109,6 +110,17 @@ describe('JsonNode', () => {
     })
 
     expect(writeText).toHaveBeenCalledWith('3')
+  })
+
+  it('mounts a window of a long array', () => {
+    const value = Array.from({ length: 3000 }, (_, index) => index)
+    render(<JsonNode name={null} value={value} path="" />)
+    const rows = document.querySelectorAll('[data-json-row]')
+    expect(rows.length).toBe(1 + FALLBACK_WINDOW)
+    expect(document.querySelector('[data-json-path="/0"]')).toBeTruthy()
+    expect(document.querySelector('[data-json-path="/39"]')).toBeTruthy()
+    expect(document.querySelector('[data-json-path="/40"]')).toBeNull()
+    expect(document.querySelector('[data-json-path="/2999"]')).toBeNull()
   })
 
   it('copies a branch subtree without collapsing it', async () => {

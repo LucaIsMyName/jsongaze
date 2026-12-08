@@ -114,6 +114,68 @@ describe('viewer store', () => {
     expect(useViewer.getState().expanded).toEqual({ '': true })
   })
 
+  it('shows a parsed file before storage finishes', async () => {
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const importedDb = await import('@/lib/imported-json-db')
+    const spy = vi.spyOn(importedDb, 'setImported').mockImplementation(() => gate)
+    try {
+      const pending = useViewer.getState().importJsonFile(jsonFile('early.json', '{"a":1}'))
+      await vi.waitFor(() => expect(useViewer.getState().status).toBe('ready'))
+      expect(useViewer.getState().document).toEqual({ a: 1 })
+      expect(useViewer.getState().error).toBeNull()
+      release()
+      await pending
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('keeps the file on screen when storage fails', async () => {
+    const importedDb = await import('@/lib/imported-json-db')
+    const spy = vi.spyOn(importedDb, 'setImported').mockRejectedValue(new Error('quota'))
+    try {
+      await useViewer.getState().importJsonFile(jsonFile('big.json', '{"a":1}'))
+      expect(useViewer.getState().status).toBe('ready')
+      expect(useViewer.getState().document).toEqual({ a: 1 })
+      expect(useViewer.getState().importedMeta?.displayName).toBe('big.json')
+      expect(useViewer.getState().error).toBe('File too large to store in the browser.')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('opens a wide tree with one marker', async () => {
+    const items = Array.from({ length: 450 }, () => ({ n: 1 }))
+    await useViewer.getState().importJsonFile(jsonFile('wide.json', JSON.stringify(items)))
+    useViewer.getState().expandAll()
+    expect(useViewer.getState().openUnder).toEqual([''])
+    expect(useViewer.getState().expanded).toEqual({ '': true })
+    const saved = JSON.parse(localStorage.getItem('jsongaze') ?? '{}') as {
+      openUnderByFile: { imported: string[] }
+      expandedByFile: { imported: Record<string, boolean> }
+    }
+    expect(saved.openUnderByFile.imported).toEqual([''])
+    expect(saved.expandedByFile.imported).toEqual({ '': true })
+
+    useViewer.getState().collapseAll()
+    expect(useViewer.getState().openUnder).toEqual([])
+    expect(useViewer.getState().expanded).toEqual({ '': true })
+  })
+
+  it('does not store a search that opens thousands of paths', async () => {
+    const items = Array.from({ length: 600 }, () => ({ name: 'hit' }))
+    await useViewer.getState().importJsonFile(jsonFile('hits.json', JSON.stringify(items)))
+    useViewer.getState().runSearch('hit', 'value', [])
+    expect(useViewer.getState().matchCount).toBeGreaterThan(500)
+    const saved = JSON.parse(localStorage.getItem('jsongaze') ?? '{}') as {
+      expandedByFile: { imported: Record<string, boolean> }
+    }
+    expect(Object.keys(saved.expandedByFile.imported).length).toBeLessThan(20)
+  })
+
   it('keeps matches-only when search is cleared', async () => {
     await useViewer.getState().importJsonFile(jsonFile('search.json', searchFile))
     useViewer.getState().setMatchesOnly(false)

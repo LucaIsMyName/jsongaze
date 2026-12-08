@@ -1,9 +1,17 @@
 import { create } from 'zustand'
+import {
+  addOpenUnder,
+  clearExpandedUnder,
+  collectBranchPaths,
+  EXPLICIT_BRANCH_LIMIT,
+  isBranch,
+  PERSIST_EXPANDED_LIMIT,
+  removeOpenUnder,
+} from '@/lib/json-expansion'
 import { getImported, setImported } from '@/lib/imported-json-db'
 import { parseJsonDocument } from '@/lib/parse-json'
 import {
   ALL_JSON_SEARCH_TYPES,
-  childPath,
   pointerPrefixes,
   ROOT_PATH,
   searchJson,
@@ -26,6 +34,7 @@ type SavedSearchPrefs = {
 type SavedViewer = {
   selected: string | null
   expandedByFile: Record<string, ExpandedMap>
+  openUnderByFile?: Record<string, string[]>
   searchDraft?: string
   searchScope?: JsonSearchScope
   searchTypes?: JsonSearchType[]
@@ -44,6 +53,7 @@ type ViewerState = {
   status: LoadStatus
   error: string | null
   expanded: ExpandedMap
+  openUnder: string[]
   searchDraft: string
   searchQuery: string
   searchScope: JsonSearchScope
@@ -123,23 +133,14 @@ function searchPrefsFromSaved(saved: SavedViewer): SavedSearchPrefs {
   }
 }
 
-function isBranch(value: unknown): value is Record<string, unknown> | unknown[] {
-  return typeof value === 'object' && value !== null
-}
-
-function collectBranchPaths(value: unknown, path = ROOT_PATH): string[] {
-  if (!isBranch(value)) return []
-  const paths = [path]
-  if (Array.isArray(value)) {
-    for (let index = 0; index < value.length; index++) {
-      paths.push(...collectBranchPaths(value[index], childPath(path, String(index))))
-    }
-  } else {
-    for (const key of Object.keys(value)) {
-      paths.push(...collectBranchPaths(value[key], childPath(path, key)))
-    }
+function openUnderByFileFrom(value: unknown): Record<string, string[]> {
+  if (!value || typeof value !== 'object') return {}
+  const next: Record<string, string[]> = {}
+  for (const [key, entry] of Object.entries(value)) {
+    if (!Array.isArray(entry)) continue
+    next[key] = entry.filter((path): path is string => typeof path === 'string')
   }
-  return paths
+  return next
 }
 
 function readSaved(): SavedViewer {
@@ -153,6 +154,7 @@ function readSaved(): SavedViewer {
         parsed.expandedByFile && typeof parsed.expandedByFile === 'object'
           ? parsed.expandedByFile
           : {},
+      openUnderByFile: openUnderByFileFrom(parsed.openUnderByFile),
       searchDraft: typeof parsed.searchDraft === 'string' ? parsed.searchDraft : undefined,
       searchScope: parsed.searchScope,
       searchTypes: parsed.searchTypes,
@@ -208,6 +210,10 @@ function expandedFor(fileId: string) {
   return saved
 }
 
+function openUnderFor(fileId: string) {
+  return readSaved().openUnderByFile?.[fileId] ?? []
+}
+
 function savedMatchesOnly() {
   const saved = readSaved().matchesOnly
   return saved === undefined ? true : saved
@@ -224,21 +230,26 @@ function revealMatch(
   const expanded = { ...get().expanded }
   for (const prefix of pointerPrefixes(path)) expanded[prefix] = true
   set({ matchIndex: index, matchFocus: matchFocus + 1, expanded })
-  persistExpanded(get, expanded)
+  persistExpanded(get)
 }
 
-function persistExpanded(get: () => ViewerState, expanded: ExpandedMap) {
+function persistExpanded(get: () => ViewerState) {
   const selected = get().selected
   if (!selected) return
   const saved = readSaved()
+  const expanded = get().expanded
+  const storedExpanded =
+    Object.keys(expanded).length > PERSIST_EXPANDED_LIMIT ? { ...rootExpanded } : expanded
   writeSaved({
     ...saved,
     selected,
-    expandedByFile: { ...saved.expandedByFile, [selected]: expanded },
+    expandedByFile: { ...saved.expandedByFile, [selected]: storedExpanded },
+    openUnderByFile: { ...saved.openUnderByFile, [selected]: get().openUnder },
   })
 }
 
 const bootPrefs = searchPrefsFromSaved(readSaved())
+let importSerial = 0
 
 function openImported(
   set: (partial: Partial<ViewerState>) => void,
@@ -254,6 +265,7 @@ function openImported(
     status: 'ready',
     error: null,
     expanded: expandedFor(fileId),
+    openUnder: openUnderFor(fileId),
     ...emptyMatchState,
   })
   rerunSearchIfReady(get)
@@ -267,6 +279,7 @@ export const useViewer = create<ViewerState>((set, get) => ({
   status: 'idle',
   error: null,
   expanded: { ...rootExpanded },
+  openUnder: [],
   searchDraft: bootPrefs.searchDraft,
   searchScope: bootPrefs.searchScope,
   searchTypes: bootPrefs.searchTypes,
@@ -288,6 +301,7 @@ export const useViewer = create<ViewerState>((set, get) => ({
           status: 'idle',
           error: null,
           expanded: { ...rootExpanded },
+          openUnder: [],
         })
         return
       }
@@ -306,15 +320,30 @@ export const useViewer = create<ViewerState>((set, get) => ({
   },
   importJsonFile: async (file) => {
     const previous = { document: get().document, status: get().status, selected: get().selected }
+    const generation = ++importSerial
+    set({ status: 'loading', error: null })
 
     let document: unknown
     try {
       const text = await file.text()
       document = parseJsonDocument(text)
     } catch {
-      set({ error: 'Invalid JSON file.' })
+      if (generation !== importSerial) return
+      set({
+        error: 'Invalid JSON file.',
+        status: previous.status,
+        document: previous.document,
+        selected: previous.selected,
+      })
       return
     }
+
+    if (generation !== importSerial) return
+    openImported(set, get, { displayName: file.name, document })
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+    if (generation !== importSerial) return
 
     try {
       await setImported({
@@ -323,52 +352,86 @@ export const useViewer = create<ViewerState>((set, get) => ({
         updatedAt: Date.now(),
       })
     } catch {
-      set({
-        error: 'File too large to store in the browser.',
-        document: previous.document,
-        status: previous.status,
-        selected: previous.selected,
-      })
+      if (generation !== importSerial) return
+      set({ error: 'File too large to store in the browser.' })
       return
     }
 
-    openImported(set, get, { displayName: file.name, document })
+    if (generation !== importSerial && get().status === 'ready') {
+      const current = get()
+      try {
+        await setImported({
+          displayName: current.importedMeta?.displayName ?? file.name,
+          document: current.document,
+          updatedAt: Date.now(),
+        })
+      } catch {
+        // The newer import reports its own storage failure.
+      }
+    }
   },
   setOpen: (path, open) => {
     const expanded = { ...get().expanded, [path]: open }
     set({ expanded })
-    persistExpanded(get, expanded)
+    persistExpanded(get)
   },
   expandAll: () => {
     const { document, status } = get()
     if (status !== 'ready' || document == null) return
-    const expanded = Object.fromEntries(collectBranchPaths(document).map((path) => [path, true]))
-    set({ expanded })
-    persistExpanded(get, expanded)
+    const branches = collectBranchPaths(document, ROOT_PATH, EXPLICIT_BRANCH_LIMIT)
+    if (!branches) {
+      set({ expanded: { [ROOT_PATH]: true }, openUnder: [ROOT_PATH] })
+      persistExpanded(get)
+      return
+    }
+    const expanded = Object.fromEntries(branches.map((path) => [path, true]))
+    set({ expanded, openUnder: [] })
+    persistExpanded(get)
   },
   collapseAll: () => {
     const { document, status } = get()
     if (status !== 'ready' || document == null) return
-    const expanded = Object.fromEntries(
-      collectBranchPaths(document).map((path) => [path, path === ROOT_PATH]),
-    )
-    set({ expanded })
-    persistExpanded(get, expanded)
+    const branches = collectBranchPaths(document, ROOT_PATH, EXPLICIT_BRANCH_LIMIT)
+    if (!branches) {
+      set({ expanded: { [ROOT_PATH]: true }, openUnder: [] })
+      persistExpanded(get)
+      return
+    }
+    const expanded = Object.fromEntries(branches.map((path) => [path, path === ROOT_PATH]))
+    set({ expanded, openUnder: [] })
+    persistExpanded(get)
   },
   expandSubtree: (path, value) => {
     if (!isBranch(value)) return
-    const targets = new Set([...pointerPrefixes(path), ...collectBranchPaths(value, path)])
+    const branches = collectBranchPaths(value, path, EXPLICIT_BRANCH_LIMIT)
+    if (!branches) {
+      const expanded = clearExpandedUnder(get().expanded, path)
+      for (const prefix of pointerPrefixes(path)) expanded[prefix] = true
+      set({ expanded, openUnder: addOpenUnder(get().openUnder, path) })
+      persistExpanded(get)
+      return
+    }
+    const targets = new Set([...pointerPrefixes(path), ...branches])
     const expanded = { ...get().expanded }
     for (const key of targets) expanded[key] = true
     set({ expanded })
-    persistExpanded(get, expanded)
+    persistExpanded(get)
   },
   collapseSubtree: (path, value) => {
     if (!isBranch(value)) return
+    const branches = collectBranchPaths(value, path, EXPLICIT_BRANCH_LIMIT)
+    const openUnder = removeOpenUnder(get().openUnder, path)
+    if (!branches) {
+      const expanded = clearExpandedUnder(get().expanded, path)
+      expanded[path] = false
+      set({ expanded, openUnder })
+      persistExpanded(get)
+      return
+    }
     const expanded = { ...get().expanded }
-    for (const key of collectBranchPaths(value, path)) expanded[key] = false
-    set({ expanded })
-    persistExpanded(get, expanded)
+    for (const key of branches) expanded[key] = false
+    set({ expanded, openUnder })
+    persistExpanded(get)
   },
   setSearchDraft: (draft) => {
     set({ searchDraft: draft })
@@ -433,7 +496,7 @@ export const useViewer = create<ViewerState>((set, get) => ({
       searchScope: scope,
       searchTypes: types.length === 0 ? [] : [...types],
     })
-    persistExpanded(get, expanded)
+    persistExpanded(get)
   },
   nextMatch: () => {
     const { matchList, matchIndex } = get()

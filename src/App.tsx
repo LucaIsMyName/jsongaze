@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DesktopSidebar } from '@/components/desktop-sidebar'
 import { MobileNav } from '@/components/mobile-nav'
-import { JsonNode } from '@/components/json-tree'
-import { ROOT_PATH } from '@/lib/json-search'
+import { JsonDocumentView } from '@/components/json-tree'
 import { useMediaQuery } from '@/lib/use-media-query'
 import { useViewer } from '@/store'
 
@@ -18,6 +17,7 @@ export default function App() {
   const document = useViewer((state) => state.document)
   const loadFiles = useViewer((state) => state.loadFiles)
   const importJsonFile = useViewer((state) => state.importJsonFile)
+  const scrollRef = useRef<HTMLDivElement>(null)
   const [dragDepth, setDragDepth] = useState(0)
   const mobile = useMediaQuery('(max-width: 767px)')
   const treesDisabled = status !== 'ready' || document == null
@@ -70,7 +70,7 @@ export default function App() {
       ) : (
         <DesktopSidebar treesDisabled={treesDisabled} />
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
         <div className="p-4 font-mono text-sm">
           {showEmptyHint && (
             <p className="text-muted-foreground">
@@ -79,7 +79,7 @@ export default function App() {
           )}
           {status === 'loading' && <p className="text-muted-foreground">Loading…</p>}
           {error ? <p className="mb-2 text-sm text-destructive">{error}</p> : null}
-          {status === 'ready' && <JsonNode name={null} value={document} path={ROOT_PATH} depth={0} />}
+          {status === 'ready' && <JsonDocumentView scrollRef={scrollRef} documentValue={document} />}
         </div>
       </div>
       {mobile ? <MobileNav treesDisabled={treesDisabled} /> : null}

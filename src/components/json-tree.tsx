@@ -1,4 +1,17 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type UIEvent } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+  type UIEvent,
+} from 'react'
 import {
   BinaryIcon,
   BracesIcon,
@@ -21,10 +34,23 @@ import {
 } from '@/components/ui/context-menu'
 import { HighlightedText } from '@/components/highlighted-text'
 import { cn } from 'cn'
-import { childPath, pointerPrefixes, previewValue, ROOT_PATH } from '@/lib/json-search'
+import { childAt, isBranch, isPathOpen } from '@/lib/json-expansion'
+import { childPath, previewValue, ROOT_PATH } from '@/lib/json-search'
+import {
+  buildChildLayout,
+  displayPreview,
+  FALLBACK_WINDOW,
+  OVERSCAN,
+  rowWindow,
+  scrollOffsetOfPath,
+  type ChildLayout,
+  type RowHeights,
+  type ShownFilter,
+} from '@/lib/visible-rows'
 import { useViewer } from '@/store'
 
 const MAX_STICKY_DEPTH = 8
+const DEFAULT_ROW_HEIGHTS: RowHeights = { leaf: 24, branch: 29 }
 
 type JsonNodeProps = {
   name: string | null
@@ -33,8 +59,109 @@ type JsonNodeProps = {
   depth?: number
 }
 
-function isBranch(value: unknown): value is Record<string, unknown> | unknown[] {
-  return typeof value === 'object' && value !== null
+type BranchValue = Record<string, unknown> | unknown[]
+
+type JsonScrollSnapshot = {
+  scrollTop: number
+  clientHeight: number
+  element: HTMLDivElement | null
+}
+
+const JsonScrollContext = createContext<JsonScrollSnapshot>({
+  scrollTop: 0,
+  clientHeight: 0,
+  element: null,
+})
+
+const RowHeightContext = createContext<{
+  heights: RowHeights
+  known: { leaf: boolean; branch: boolean }
+  setKind: (kind: keyof RowHeights, height: number) => void
+} | null>(null)
+
+export function JsonScrollProvider({
+  scrollRef,
+  children,
+}: {
+  scrollRef: RefObject<HTMLDivElement | null>
+  children: ReactNode
+}) {
+  const [snapshot, setSnapshot] = useState<JsonScrollSnapshot>({
+    scrollTop: 0,
+    clientHeight: 0,
+    element: null,
+  })
+
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    let frame = 0
+    const publish = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const scrollTop = el.scrollTop
+        const clientHeight = el.clientHeight
+        setSnapshot((current) => {
+          if (
+            current.element === el &&
+            current.scrollTop === scrollTop &&
+            current.clientHeight === clientHeight
+          ) {
+            return current
+          }
+          return { scrollTop, clientHeight, element: el }
+        })
+      })
+    }
+    publish()
+    el.addEventListener('scroll', publish, { passive: true })
+    const observer = new ResizeObserver(publish)
+    observer.observe(el)
+    return () => {
+      cancelAnimationFrame(frame)
+      el.removeEventListener('scroll', publish)
+      observer.disconnect()
+    }
+  }, [scrollRef])
+
+  return <JsonScrollContext.Provider value={snapshot}>{children}</JsonScrollContext.Provider>
+}
+
+function RowHeightProvider({ children }: { children: ReactNode }) {
+  const [heights, setHeights] = useState(DEFAULT_ROW_HEIGHTS)
+  const known = useRef({ leaf: false, branch: false })
+  const setKind = useCallback((kind: keyof RowHeights, height: number) => {
+    if (known.current[kind]) return
+    known.current[kind] = true
+    setHeights((current) => (current[kind] === height ? current : { ...current, [kind]: height }))
+  }, [])
+  const value = useMemo(
+    () => ({ heights, known: known.current, setKind }),
+    [heights, setKind],
+  )
+  return <RowHeightContext.Provider value={value}>{children}</RowHeightContext.Provider>
+}
+
+function useRowHeights() {
+  return useContext(RowHeightContext)?.heights ?? DEFAULT_ROW_HEIGHTS
+}
+
+export function JsonDocumentView({
+  scrollRef,
+  documentValue,
+}: {
+  scrollRef: RefObject<HTMLDivElement | null>
+  documentValue: unknown
+}) {
+  return (
+    <JsonScrollProvider scrollRef={scrollRef}>
+      <RowHeightProvider>
+        <MatchScroller documentValue={documentValue}>
+          <JsonNode name={null} value={documentValue} path={ROOT_PATH} depth={0} />
+        </MatchScroller>
+      </RowHeightProvider>
+    </JsonScrollProvider>
+  )
 }
 
 function typeLabel(value: unknown) {
@@ -92,33 +219,6 @@ function stickyFade(isMatch: boolean) {
     'pointer-events-none absolute inset-y-0 right-0 w-6 translate-x-full bg-linear-to-r to-transparent',
     isMatch ? 'from-muted' : 'from-background',
   )
-}
-
-function shownWhenFiltering(
-  path: string,
-  matchPaths: Record<string, true>,
-  matchVisiblePaths: Record<string, true>,
-) {
-  if (matchVisiblePaths[path]) return true
-  for (const prefix of pointerPrefixes(path)) {
-    if (prefix !== path && matchPaths[prefix]) return true
-  }
-  return false
-}
-
-function childEntries(parent: string, value: Record<string, unknown> | unknown[]) {
-  if (Array.isArray(value)) {
-    return value.map((item, index) => ({
-      key: String(index),
-      path: childPath(parent, String(index)),
-      value: item,
-    }))
-  }
-  return Object.keys(value).map((key) => ({
-    key,
-    path: childPath(parent, key),
-    value: value[key],
-  }))
 }
 
 function jsonCopyText(value: unknown) {
@@ -195,21 +295,198 @@ function BranchContextMenu({
   )
 }
 
+function useMeasuredRow(ref: RefObject<HTMLDivElement | null>, kind: keyof RowHeights) {
+  const heights = useContext(RowHeightContext)
+  useLayoutEffect(() => {
+    if (!heights || heights.known[kind]) return
+    const measured = ref.current?.offsetHeight ?? 0
+    if (measured > 0) heights.setKind(kind, measured)
+  })
+}
+
+function MatchScroller({
+  documentValue,
+  children,
+}: {
+  documentValue: unknown
+  children: ReactNode
+}) {
+  const treeRef = useRef<HTMLDivElement>(null)
+  const matchFocus = useViewer((state) => state.matchFocus)
+  const matchIndex = useViewer((state) => state.matchIndex)
+  const matchList = useViewer((state) => state.matchList)
+  const expanded = useViewer((state) => state.expanded)
+  const openUnder = useViewer((state) => state.openUnder)
+  const matchesOnly = useViewer((state) => state.matchesOnly)
+  const searchQuery = useViewer((state) => state.searchQuery)
+  const matchPaths = useViewer((state) => state.matchPaths)
+  const matchVisiblePaths = useViewer((state) => state.matchVisiblePaths)
+  const scroll = useContext(JsonScrollContext)
+  const heights = useRowHeights()
+
+  useEffect(() => {
+    scroll.element?.scrollTo({ top: 0 })
+  }, [documentValue, scroll.element])
+
+  useEffect(() => {
+    if (matchFocus === 0) return
+    const path = matchList[matchIndex]
+    const scrollEl = scroll.element
+    const treeEl = treeRef.current
+    if (path === undefined || !scrollEl || !treeEl) return
+    const escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(path) : path
+    if (treeEl.querySelector(`[data-json-path="${escaped}"]`)) return
+    const filter: ShownFilter | null =
+      matchesOnly && searchQuery ? { matchPaths, matchVisiblePaths } : null
+    const offset = scrollOffsetOfPath(documentValue, path, expanded, openUnder, filter, heights)
+    if (offset == null) return
+    const treeTop =
+      treeEl.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top + scrollEl.scrollTop
+    const target = treeTop + offset
+    const top = scrollEl.scrollTop
+    const bottom = top + scrollEl.clientHeight
+    if (target >= top && target < bottom) return
+    scrollEl.scrollTop = Math.max(0, target - scrollEl.clientHeight / 3)
+  }, [
+    matchFocus,
+    matchIndex,
+    matchList,
+    documentValue,
+    expanded,
+    openUnder,
+    matchesOnly,
+    searchQuery,
+    matchPaths,
+    matchVisiblePaths,
+    scroll.element,
+    heights,
+  ])
+
+  return <div ref={treeRef}>{children}</div>
+}
+
+function childNodes(
+  value: BranchValue,
+  path: string,
+  depth: number,
+  layout: ChildLayout,
+  from: number,
+  to: number,
+) {
+  const nodes: ReactNode[] = []
+  for (let shown = from; shown < to; shown++) {
+    const index = layout.indexes ? layout.indexes[shown] : shown
+    if (index === undefined) continue
+    const child = childAt(value, index)
+    const nextPath = childPath(path, child.key)
+    nodes.push(
+      <JsonNode key={nextPath} name={child.key} value={child.value} path={nextPath} depth={depth + 1} />,
+    )
+  }
+  return nodes
+}
+
+function AllChildren({
+  path,
+  value,
+  depth,
+  layout,
+}: {
+  path: string
+  value: BranchValue
+  depth: number
+  layout: ChildLayout
+}) {
+  return (
+    <div className="ml-2 border-l border-border pl-2">
+      {childNodes(value, path, depth, layout, 0, layout.count)}
+    </div>
+  )
+}
+
+function fallbackWindow(layout: ChildLayout): { from: number; to: number; top: number; bottom: number } {
+  const to = Math.min(layout.count, FALLBACK_WINDOW)
+  if (layout.stride > 0) {
+    return { from: 0, to, top: 0, bottom: (layout.count - to) * layout.stride }
+  }
+  const covered = layout.prefix?.[to] ?? 0
+  return { from: 0, to, top: 0, bottom: Math.max(0, layout.total - covered) }
+}
+
+function WindowedChildren({
+  path,
+  value,
+  depth,
+  layout,
+}: {
+  path: string
+  value: BranchValue
+  depth: number
+  layout: ChildLayout
+}) {
+  const scroll = useContext(JsonScrollContext)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const [contentTop, setContentTop] = useState(0)
+
+  useLayoutEffect(() => {
+    const el = containerRef.current
+    const scrollEl = scroll.element
+    if (!el || !scrollEl) return
+    const top = el.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top + scrollEl.scrollTop
+    setContentTop((current) => (Math.abs(current - top) < 0.5 ? current : top))
+  }, [scroll.element, scroll.scrollTop, scroll.clientHeight, layout.total])
+
+  const range =
+    !scroll.element || scroll.clientHeight <= 0
+      ? fallbackWindow(layout)
+      : rowWindow(layout, scroll.scrollTop - contentTop, scroll.clientHeight, OVERSCAN)
+
+  return (
+    <div ref={containerRef} className="ml-2 border-l border-border pl-2" style={{ overflowAnchor: 'none' }}>
+      {range.top > 0 ? <div style={{ height: range.top }} /> : null}
+      {childNodes(value, path, depth, layout, range.from, range.to)}
+      {range.bottom > 0 ? <div style={{ height: range.bottom }} /> : null}
+    </div>
+  )
+}
+
+function JsonChildren({ path, value, depth }: { path: string; value: BranchValue; depth: number }) {
+  const expanded = useViewer((state) => state.expanded)
+  const openUnder = useViewer((state) => state.openUnder)
+  const matchesOnly = useViewer((state) => state.matchesOnly)
+  const searchQuery = useViewer((state) => state.searchQuery)
+  const matchPaths = useViewer((state) => state.matchPaths)
+  const matchVisiblePaths = useViewer((state) => state.matchVisiblePaths)
+  const heights = useRowHeights()
+  const filter = useMemo<ShownFilter | null>(() => {
+    if (!matchesOnly || !searchQuery) return null
+    return { matchPaths, matchVisiblePaths }
+  }, [matchesOnly, searchQuery, matchPaths, matchVisiblePaths])
+  const layout = useMemo(
+    () => buildChildLayout(value, path, expanded, openUnder, filter, heights),
+    [value, path, expanded, openUnder, filter, heights],
+  )
+
+  if (layout.mode === 'all') {
+    return <AllChildren path={path} value={value} depth={depth} layout={layout} />
+  }
+  return <WindowedChildren path={path} value={value} depth={depth} layout={layout} />
+}
+
 export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
-  const open = useViewer((state) => state.expanded[path] ?? path === ROOT_PATH)
+  const open = useViewer((state) => isPathOpen(path, state.expanded, state.openUnder))
   const setOpen = useViewer((state) => state.setOpen)
   const searchQuery = useViewer((state) => state.searchQuery)
-  const matchesOnly = useViewer((state) => state.matchesOnly)
   const matchPaths = useViewer((state) => state.matchPaths)
   const matchKeyAtPath = useViewer((state) => state.matchKeyAtPath)
   const matchValueAtPath = useViewer((state) => state.matchValueAtPath)
-  const matchVisiblePaths = useViewer((state) => state.matchVisiblePaths)
   const { active, ref } = useMatchRow(path)
   const syntaxHighlight = useViewer((state) => state.syntaxHighlight)
   const typeColor = syntaxHighlight ? typeColorClass(value) : null
   const stickyDepth = Math.min(depth, MAX_STICKY_DEPTH)
   const isMatch = Boolean(matchPaths[path])
-  const preview = previewValue(value)
+  const preview = displayPreview(previewValue(value))
+  useMeasuredRow(ref, isBranch(value) ? 'branch' : 'leaf')
   const [scrolled, setScrolled] = useState(false)
   const onRowScroll = (event: UIEvent<HTMLElement>) => {
     const next = event.currentTarget.scrollLeft > 0
@@ -221,6 +498,8 @@ export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
     return (
       <div
         ref={ref}
+        data-json-row=""
+        data-json-path={path}
         data-match-active={active || undefined}
         className={cn(
           'group flex min-w-0 items-center',
@@ -259,6 +538,8 @@ export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
     <Collapsible open={open} onOpenChange={(next) => setOpen(path, next)}>
       <div
         ref={ref}
+        data-json-row=""
+        data-json-path={path}
         data-match-active={active || undefined}
         className={cn(
           'group sticky flex min-w-0 items-center border-b border-border/60 bg-background/95 backdrop-blur-sm',
@@ -310,26 +591,7 @@ export function JsonNode({ name, value, path, depth = 0 }: JsonNodeProps) {
         <CopyJsonButton value={value} />
       </div>
       <CollapsibleContent>
-        {open && (
-          <div className="ml-2 border-l border-border pl-2">
-            {childEntries(path, value)
-              .filter(
-                (child) =>
-                  !matchesOnly ||
-                  !searchQuery ||
-                  shownWhenFiltering(child.path, matchPaths, matchVisiblePaths),
-              )
-              .map((child) => (
-                <JsonNode
-                  key={child.path}
-                  name={child.key}
-                  value={child.value}
-                  path={child.path}
-                  depth={depth + 1}
-                />
-              ))}
-          </div>
-        )}
+        {open && <JsonChildren path={path} value={value} depth={depth} />}
       </CollapsibleContent>
     </Collapsible>
   )
